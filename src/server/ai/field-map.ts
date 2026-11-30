@@ -24,7 +24,7 @@ async function loadLines(ctx: Ctx): Promise<(VocabularyLine & { nameAr: string }
     .orderBy(asc(s.targetLines.sort), asc(s.targetLines.code));
   return rows
     .filter((r) => r.kind !== "coverage")
-    .map((r) => ({ lineId: r.id, code: r.code, unit: r.unit, kind: r.kind, nameAr: r.nameAr, nameEn: r.nameEn, nameUr: r.nameUr }));
+    .map((r) => ({ lineId: r.id, code: r.code, unit: r.unit, kind: r.kind, nameAr: r.nameAr, nameEn: r.nameEn, nameUr: r.nameUr, sizeMl: r.sizeMl, groupCode: r.groupCode }));
 }
 
 async function loadStored(ctx: Ctx): Promise<{ version: number; aliases: Record<string, string[]> }> {

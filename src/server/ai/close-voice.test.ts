@@ -549,3 +549,21 @@ describe("POST /app/ai/close-voice (handleCloseVoicePost)", () => {
     expect(JSON.stringify(logged.mock.calls)).not.toMatch(/ai_drafts|relation|مشروبات/);
   });
 });
+
+describe("sizes and category totals (the owner's dictation)", () => {
+  it("fills each size line and the food line, not the beverage total", async () => {
+    await db.update(s.targetLines).set({ groupCode: "food" }).where(eq(s.targetLines.id, "food"));
+    await db.insert(s.targetLines).values(
+      [185, 250, 320].map((size, i) => ({ id: `k${size}`, companyId: "demo-co", code: `k${size}`, nameAr: `كينزا ${size}`, nameEn: `Kinza ${size}`, nameUr: `Kinza ${size}`, unit: "cases" as const, kind: "sales" as const, sort: 10 + i, groupCode: "beverage", sizeMl: size, createdAt: new Date("2026-10-01T00:00:00Z") })),
+    );
+    // The demo's food line is in money: "الأغذية ١٥" is then not a case count for it, so it stays for the label parser.
+    const r = await draftFromVoice(ahmed(), { date: TODAY, bytes: webm("FAKE:sizes\n") }, opts());
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.draft.fields["line:k320"]).toMatchObject({ value: 40 });
+    expect(r.draft.fields["line:k185"]).toMatchObject({ value: 20 });
+    expect(r.draft.fields["line:k250"]).toMatchObject({ value: 60 });
+    expect(r.draft.fields["line:bev"]).toBeUndefined();
+    expect(r.draft.groupChecks).toBeUndefined();
+    expect(r.draft.fields["line:food"]).toMatchObject({ value: 1500 });
+  });
+});

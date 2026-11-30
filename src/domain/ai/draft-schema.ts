@@ -61,6 +61,10 @@ const DraftSchema = z
     reportDate: isoDate.nullable(),
     dateMismatch: z.boolean(),
     report: ReportSchema.optional(),
+    groupChecks: z
+      .array(z.object({ group: z.string().max(32), stated: z.number().int().min(0).max(100_000_000), parts: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict())
+      .max(10)
+      .optional(),
   })
   .strict();
 

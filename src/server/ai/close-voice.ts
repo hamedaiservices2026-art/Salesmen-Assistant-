@@ -3,13 +3,14 @@ import { AUDIO_MAX_BYTES } from "@/domain/ai/audio";
 import { AI_REQUESTED_WITH, type CloseDraft, type DraftKey } from "@/domain/ai/draft";
 import { toDraft } from "@/domain/ai/extraction";
 import { parseSpokenClose } from "@/domain/ai/transcript";
+import { parseSizedSpeech } from "@/domain/ai/sized-speech";
 import { assertOwnContext, assertRole } from "@/server/auth/roles";
 import type { Ctx } from "@/server/ctx";
 import { checkPostHeaders, readCappedBody } from "@/server/http/guarded-post";
 import { closeDateError } from "@/server/repos/closes";
 import { currentDay } from "@/server/today";
 import { aiCall, type AiCallFail } from "./call";
-import { draftLines } from "./close-photo";
+import { draftLines, matchLines } from "./close-photo";
 import { readAiConfig, type AiConfig } from "./config";
 import { createDraftReceipt } from "./drafts";
 import { loadVocabulary } from "./field-map";
@@ -110,11 +111,17 @@ export async function draftFromVoice(ctx: Ctx, input: { date: ISODate; bytes: Ui
   if (!heard.ok) return fail(heard.reason);
   const transcript = heard.transcript;
 
-  const [lines, vocab] = await Promise.all([draftLines(ctx), loadVocabulary(ctx)]);
+  const [lines, vocab, sizedLines] = await Promise.all([draftLines(ctx), loadVocabulary(ctx), matchLines(ctx)]);
+  // Sizes and category totals first ("مقاس 320 40 و185 20", "الأغذية 15"): a size is never a
+  // quantity; a category total is checked against its sizes, never put in one of them. The rest of
+  // what was said goes to the label parser.
+  const sized = parseSizedSpeech(transcript, sizedLines);
   // A cut recording: the last field mentioned may be unfinished, so it is never read as complete (R79).
-  const spoken = parseSpokenClose(transcript, vocab, { cut: input.cut !== undefined });
+  const spoken = parseSpokenClose(sized.rest, vocab, { cut: input.cut !== undefined });
+  const sizedKeys = new Set<string>(sized.fields.map((f) => f.key));
   const empty: CloseDraft = { source: "voice", date: input.date, fields: {}, problems: [], reportDate: null, dateMismatch: false };
-  let draft = toDraft({ reportDate: null, fields: spoken.fields }, { source: "voice", date: input.date, lines }) ?? empty;
+  let draft = toDraft({ reportDate: null, fields: [...sized.fields, ...spoken.fields.filter((f) => !sizedKeys.has(f.key))] }, { source: "voice", date: input.date, lines }) ?? empty;
+  if (sized.checks.length > 0) draft = { ...draft, groupChecks: sized.checks };
   let usedModel = false;
 
   const noField = Object.keys(draft.fields).length === 0;

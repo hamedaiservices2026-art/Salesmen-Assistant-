@@ -91,8 +91,8 @@ export const DEFAULT_ALIASES: Record<(typeof MONEY_KEYS)[number] | (typeof STOCK
   returned: ["مرتجع", "مرتجعات", "Returned"],
 };
 
-export type VocabularyEntry = { key: DraftKey; unit: Unit; labels: string[] };
-export type VocabularyLine = DraftLine & { nameAr: string; nameEn: string; nameUr: string };
+export type VocabularyEntry = { key: DraftKey; unit: Unit; labels: string[]; sizeMl?: number | null; groupCode?: string | null };
+export type VocabularyLine = DraftLine & { nameAr: string; nameEn: string; nameUr: string; sizeMl?: number | null; groupCode?: string | null };
 
 function addUnique(into: string[], seen: Set<string>, label: string | null): void {
   if (label === null) return;
@@ -126,6 +126,6 @@ export function vocabulary(lines: VocabularyLine[], custom: Record<string, strin
         addUnique(labels, seen, c);
       }
     }
-    return { key, unit, labels };
+    return line && (line.sizeMl != null || line.groupCode != null) ? { key, unit, labels, sizeMl: line.sizeMl ?? null, groupCode: line.groupCode ?? null } : { key, unit, labels };
   });
 }

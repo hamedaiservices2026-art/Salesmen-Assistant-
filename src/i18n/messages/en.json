@@ -354,7 +354,9 @@
       }
     },
     "groupTotal": "{group} total: {amount} {unit}",
-    "photoHint": "You can choose up to 6 photos of the sales screen (the last row of one photo may repeat in the next)."
+    "photoHint": "You can choose up to 6 photos of the sales screen (the last row of one photo may repeat in the next).",
+    "groupCheck": "You said {group} total {stated}, but the sizes add up to {parts}. The sizes were kept: check them.",
+    "groupCheckUnsplit": "You said {group} total {stated} without the sizes. Enter each size in its field."
   },
   "commission": {
     "title": "Commission",

@@ -132,6 +132,7 @@ export function CloseForm({
   const photoLines: MatchLine[] = lineItems.flatMap((it) =>
     it.line ? [{ code: it.line.code, unit: it.line.unit, kind: it.line.kind, groupCode: it.line.groupCode, sizeMl: it.line.sizeMl, packsPerCase: it.line.packsPerCase }] : [],
   );
+  const groupLabel = (code: string) => lineItems.find((it) => it.group?.code === code)?.group?.label ?? code;
   const labelOfCode = (code: string) => lineItems.find((it) => it.line?.code === code)?.label ?? code;
   const rowLineOptions = lineItems.flatMap((it) => (it.line && it.line.kind === "sales" ? [{ code: it.line.code, label: it.sizeLabel && !it.label.includes(String(it.line.sizeMl)) ? `${it.label} · ${it.sizeLabel}` : it.label }] : []));
 
@@ -312,6 +313,16 @@ export function CloseForm({
             dateAcknowledged={dateOkFor === review.draftId}
             onAcknowledgeDate={() => setDateOkFor(review.draftId)}
           />
+        )}
+        {review?.draft.groupChecks && review.draft.groupChecks.length > 0 && (
+          <ul role="status" className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {review.draft.groupChecks.map((c) => (
+              <li key={c.group} className="flex items-start gap-2 rounded-xl bg-alert-tint px-3.5 py-2.5 text-[13.5px] font-semibold text-alert">
+                <TriangleAlert aria-hidden="true" size={18} strokeWidth={2.2} className="mt-px shrink-0" />
+                <span>{c.parts === 0 ? t("groupCheckUnsplit", { group: groupLabel(c.group), stated: c.stated }) : t("groupCheck", { group: groupLabel(c.group), stated: c.stated, parts: c.parts })}</span>
+              </li>
+            ))}
+          </ul>
         )}
         {review?.draft.report && (
           <ReportRows

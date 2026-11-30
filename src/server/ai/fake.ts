@@ -82,6 +82,8 @@ const TRANSCRIPTS: Record<string, string> = {
   mumble: "يعني النهارده كان يوم كويس",
   empty: "",
   extra: "مشروبات مية وعشرين وبعت كمان 300",
+  // The owner's dictation of 30 Nov 2026: category totals and the beverage sizes.
+  sizes: "مبيعات المشروبات ١٢٠ كرتون ، الأغذية ١٥ ، مقاس ٣٢٠ ٤٠ و١٨٥ ٢٠ و٢٥٠ ٦٠",
 };
 const STT_MARKER = /FAKE:([a-z0-9_-]{1,32})\n/;
 const STT_MARKER_WINDOW = 64;

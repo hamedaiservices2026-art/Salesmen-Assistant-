@@ -3,6 +3,7 @@ import type { ISODate } from "@/domain/calendar";
 import { isDailyLine, type LineKind } from "@/domain/lines";
 import type { Unit } from "@/domain/money";
 import type { DraftReport } from "./report-rows";
+import type { GroupCheck } from "./sized-speech";
 
 export const MONEY_KEYS = ["cashSales", "creditSales", "collections", "expenses"] as const;
 export const STOCK_KEYS = ["loaded", "sold", "returned"] as const;
@@ -26,6 +27,8 @@ export type CloseDraft = {
   dateMismatch: boolean;
   /** A photo of an item list (SalesBuzz): the rows read, matched to lines; the line fields are their sums. */
   report?: DraftReport;
+  /** A voice note's category total that differs from the sum of its sizes (the sizes are kept; the rep checks). */
+  groupChecks?: GroupCheck[];
 };
 
 export const LOW_CONFIDENCE = 0.8;
