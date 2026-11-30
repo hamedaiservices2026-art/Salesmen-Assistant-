@@ -120,8 +120,8 @@ export const targetLines = pgTable(
     groupCode: text("group_code"),
     /** Optional package size in millilitres (185, 250, 320): a report row naming `<N>مل` goes to the active sales line of that size. */
     sizeMl: integer("size_ml"),
-    /** How many packs (shrink packs) make one case of this line; a report's Pack rows are converted with it. */
-    packsPerCase: integer("packs_per_case").notNull().default(5),
+    /** How many packs (shrink packs) make one case of this line (the 250 ml line: 5); null when the line is never sold in packs, so a report's Pack row is not converted for it. */
+    packsPerCase: integer("packs_per_case"),
     ...stamps(),
   },
   (t) => [uniqueIndex("target_lines_company_code").on(t.companyId, t.code)],

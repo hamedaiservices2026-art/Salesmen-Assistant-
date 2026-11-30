@@ -1,6 +1,6 @@
 // Several report photos of one day as one draft, and the rep's own choice of line for a row. Pure.
 import type { CloseDraft, DraftKey } from "./draft";
-import { lineFigures, mergeFooters, mergeRows, rowFields, type MatchLine, type MatchedRow } from "./report-rows";
+import { lineFigures, mergeFooters, mergeRows, rowFields, rowFitsLine, type MatchLine, type MatchedRow } from "./report-rows";
 
 const isLineField = (k: string) => k.startsWith("line:");
 
@@ -58,11 +58,15 @@ export function combinePhotoDrafts(drafts: readonly CloseDraft[], lines: readonl
 export function assignRow(draft: CloseDraft, index: number, lineCode: string | null, lines: readonly MatchLine[]): CloseDraft {
   const report = draft.report;
   if (!report || !Number.isInteger(index) || index < 0 || index >= report.rows.length) return draft;
-  if (lineCode !== null && !lines.some((l) => l.code === lineCode)) return draft;
+  const line = lineCode === null ? null : lines.find((l) => l.code === lineCode);
+  if (line === undefined) return draft;
+  // A Pack row only on a line sold in packs (or in money).
+  if (line !== null && !rowFitsLine(report.rows[index]!, line)) return draft;
   const rows: MatchedRow[] = report.rows.map((r, i) => {
     if (i !== index) return r;
     const rest: MatchedRow = { ...r };
     delete rest.skipped;
+    delete rest.packIssue;
     return lineCode === null ? { ...rest, lineCode: null, matchedBy: null, skipped: true } : { ...rest, lineCode, matchedBy: "rep" };
   });
   return withRowFields({ ...draft, report: { ...report, rows } }, lines);

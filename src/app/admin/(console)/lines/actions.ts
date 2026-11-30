@@ -54,7 +54,8 @@ export async function saveLineAction(_prev: LineFormState, form: FormData): Prom
     active: values.active === "" ? undefined : values.active === "true",
     groupCode: form.has("groupCode") ? values.groupCode : undefined,
     sizeMl: !form.has("sizeMl") ? undefined : values.sizeMl.trim() === "" ? null : whole(values.sizeMl),
-    packsPerCase: !form.has("packsPerCase") || values.packsPerCase.trim() === "" ? undefined : whole(values.packsPerCase),
+    // Empty means "not sold in packs".
+    packsPerCase: !form.has("packsPerCase") ? undefined : values.packsPerCase.trim() === "" ? null : whole(values.packsPerCase),
   });
   if (!result.ok) return { errors: result.errors, values };
   revalidatePath("/admin/lines");

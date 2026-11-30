@@ -163,7 +163,7 @@ describe("migration 0013 ai core", () => {
 });
 
 describe("migration 0020 line groups", () => {
-  it("adds group, size and packs per case, backfilling the pilot's can and food lines only", async () => {
+  it("adds group, size and packs per case (250 ml only), backfilling the pilot's can and food lines only", async () => {
     const db = await createTestDbAt("0019_setup_attempts");
     await db.execute(sql`insert into companies (id, name, selling_weekdays) values ('c1', 'Co', '{6,0,1,2,3,4}')`);
     await db.execute(
@@ -174,12 +174,12 @@ describe("migration 0020 line groups", () => {
     );
     await migrateRest(db);
     const rows = (await db.execute(sql`select code, group_code, size_ml, packs_per_case from target_lines order by code`)) as unknown as {
-      rows: { code: string; group_code: string | null; size_ml: number | null; packs_per_case: number }[];
+      rows: { code: string; group_code: string | null; size_ml: number | null; packs_per_case: number | null }[];
     };
     expect(rows.rows).toEqual([
       { code: "can250", group_code: "beverage", size_ml: 250, packs_per_case: 5 },
-      { code: "food", group_code: "food", size_ml: null, packs_per_case: 5 },
-      { code: "kinza", group_code: null, size_ml: null, packs_per_case: 5 },
+      { code: "food", group_code: "food", size_ml: null, packs_per_case: null },
+      { code: "kinza", group_code: null, size_ml: null, packs_per_case: null },
     ]);
   });
 });

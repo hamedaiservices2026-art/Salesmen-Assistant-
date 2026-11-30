@@ -39,6 +39,7 @@ const RowSchema = z
     skipped: z.boolean().optional(),
     conflict: z.array(z.number().int().min(0).max(100_000_000)).max(10).optional(),
     seen: z.number().int().min(1).max(12).optional(),
+    packIssue: z.boolean().optional(),
   })
   .strict();
 

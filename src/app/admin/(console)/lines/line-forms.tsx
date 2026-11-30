@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { DEFAULT_PACKS_PER_CASE, groupName, lineName, sizeLabel, type LineKind } from "@/domain/lines";
+import { groupName, lineName, sizeLabel, type LineKind } from "@/domain/lines";
 import type { Unit } from "@/domain/money";
 import type { Locale } from "@/i18n/config";
 import {
@@ -30,7 +30,7 @@ export type LineView = {
   inUse: boolean;
   groupCode: string | null;
   sizeMl: number | null;
-  packsPerCase: number;
+  packsPerCase: number | null;
 };
 
 const KINDS = ["sales", "collection", "coverage"] as const satisfies readonly LineKind[];
@@ -77,7 +77,8 @@ export function LineForm({ line }: { line: LineView | null }) {
   const val = (field: "code" | "nameAr" | "nameEn" | "nameUr") => v[field] ?? line?.[field] ?? "";
   const groupVal = v.groupCode ?? line?.groupCode ?? "";
   const sizeVal = v.sizeMl ?? (line?.sizeMl != null ? String(line.sizeMl) : "");
-  const packsVal = v.packsPerCase ?? String(line?.packsPerCase ?? DEFAULT_PACKS_PER_CASE);
+  // Empty: the line is never sold in packs (only 250 ml is: 5 per case).
+  const packsVal = v.packsPerCase ?? (line?.packsPerCase != null ? String(line.packsPerCase) : "");
 
   return (
     <form
@@ -273,7 +274,10 @@ export function LineTable({ rows }: { rows: LineView[] }) {
                   {l.groupCode ? <bdi>{groupName(l.groupCode, locale)}</bdi> : "—"}
                   {sizeLabel(l.sizeMl) && (
                     <span className="block text-[13px] text-ink-2" dir="ltr">
-                      <span className="block text-start">{sizeLabel(l.sizeMl)} · {t("packsShort", { n: l.packsPerCase })}</span>
+                      <span className="block text-start">
+                        {sizeLabel(l.sizeMl)}
+                        {l.packsPerCase !== null && <> · {t("packsShort", { n: l.packsPerCase })}</>}
+                      </span>
                     </span>
                   )}
                 </td>

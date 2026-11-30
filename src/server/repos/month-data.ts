@@ -32,7 +32,7 @@ export type LineInfo = {
   /** Optional package size in millilitres. */
   sizeMl: number | null;
   /** Packs (shrink packs) per case, for report rows counted in packs. */
-  packsPerCase: number;
+  packsPerCase: number | null;
 };
 
 export type FocusTotal = {

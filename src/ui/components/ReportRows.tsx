@@ -5,7 +5,8 @@ import { useTranslations } from "next-intl";
 import { westernDigits } from "@/domain/digits";
 import type { ReportWarning, DraftReport } from "@/domain/ai/report-rows";
 
-export type RowLineOption = { code: string; label: string };
+/** `packs`: the line takes Pack rows (it is sold in packs, or counted in money). */
+export type RowLineOption = { code: string; label: string; packs: boolean };
 
 const select =
   "block min-h-11 w-full rounded-lg border border-line bg-white px-2 text-[14px] text-ink focus:border-brand focus:outline-2 focus:outline-brand";
@@ -82,7 +83,7 @@ export function ReportRows({
               </p>
               <label className="flex flex-col gap-1">
                 <span className={`text-[13px] font-medium ${r.lineCode === null && !r.skipped ? "text-alert" : "text-ink-2"}`}>
-                  {r.lineCode === null && !r.skipped ? t("chooseLine") : t("countsOn")}
+                  {r.packIssue && r.lineCode === null && !r.skipped ? t("packNoLine") : r.lineCode === null && !r.skipped ? t("chooseLine") : t("countsOn")}
                 </span>
                 <select
                   className={select}
@@ -90,7 +91,7 @@ export function ReportRows({
                   onChange={(e) => onAssign(i, e.currentTarget.value === "__skip" ? null : e.currentTarget.value)}
                 >
                   {r.lineCode === null && !r.skipped && <option value="">{t("pick")}</option>}
-                  {lines.map((l) => (
+                  {lines.filter((l) => r.unit !== "pack" || l.packs).map((l) => (
                     <option key={l.code} value={l.code}>
                       {l.label}
                     </option>

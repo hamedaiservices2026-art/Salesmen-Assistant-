@@ -1,5 +1,5 @@
 {
-  "id": "b3e6a2e8-3ca2-4803-a750-6b8c2a099c9e",
+  "id": "e3bf1f02-2449-451f-90c5-1f2ccc188c8a",
   "prevId": "3c480a71-c6e9-4719-91d5-7f4a94755101",
   "version": "7",
   "dialect": "postgresql",
@@ -2954,8 +2954,7 @@
           "name": "packs_per_case",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 5
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

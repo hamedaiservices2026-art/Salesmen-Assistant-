@@ -33,7 +33,7 @@ export type FormItem = {
   /** The admin's stored amount (minor units) for a line an upload set; it, not the typed value, counts. */
   adminAmount?: number;
   /** A daily line: what a draft is matched against (the code) and read in (the unit), and how report rows reach it. */
-  line?: { lineId: string; code: string; unit: Unit; kind: LineKind; groupCode: string | null; sizeMl: number | null; packsPerCase: number };
+  line?: { lineId: string; code: string; unit: Unit; kind: LineKind; groupCode: string | null; sizeMl: number | null; packsPerCase: number | null };
   /** The line's category, for the grouped list and its live subtotal. */
   group?: { code: string; label: string };
   /** `250 ml`, shown with the line's name. */
@@ -134,7 +134,7 @@ export function CloseForm({
   );
   const groupLabel = (code: string) => lineItems.find((it) => it.group?.code === code)?.group?.label ?? code;
   const labelOfCode = (code: string) => lineItems.find((it) => it.line?.code === code)?.label ?? code;
-  const rowLineOptions = lineItems.flatMap((it) => (it.line && it.line.kind === "sales" ? [{ code: it.line.code, label: it.sizeLabel && !it.label.includes(String(it.line.sizeMl)) ? `${it.label} · ${it.sizeLabel}` : it.label }] : []));
+  const rowLineOptions = lineItems.flatMap((it) => (it.line && it.line.kind === "sales" ? [{ code: it.line.code, label: it.sizeLabel && !it.label.includes(String(it.line.sizeMl)) ? `${it.label} · ${it.sizeLabel}` : it.label, packs: it.line.unit === "value" || (it.line.packsPerCase ?? 0) > 0 }] : []));
 
   /** Puts a draft into the form: only fields the rep has not touched or acknowledged are filled, and the rest of the form stays as it is. */
   function apply(read: DraftRead) {

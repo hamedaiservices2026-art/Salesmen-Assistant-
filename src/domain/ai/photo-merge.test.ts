@@ -5,7 +5,7 @@ import { matchRows, type MatchLine } from "./report-rows";
 
 const LINES: MatchLine[] = [
   { code: "can250", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 250, packsPerCase: 5 },
-  { code: "can320", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 320, packsPerCase: 5 },
+  { code: "can320", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 320, packsPerCase: null },
 ];
 const photo = (rows: { name: string; qty: number; unit?: "carton" | "pack" }[], over: Partial<CloseDraft> = {}): CloseDraft => ({
   source: "photo",
@@ -48,5 +48,14 @@ describe("assignRow", () => {
     expect(skipped.fields["line:can250"]).toBeUndefined();
     expect(skipped.report!.rows[1]).toMatchObject({ skipped: true, lineCode: null });
     expect(assignRow(d, 0, "nope", LINES)).toBe(d);
+  });
+  it("refuses to put a Pack row on a line not sold in packs, and allows the 250 ml line", () => {
+    const d = combinePhotoDrafts([photo([{ name: "كينزا 320مل شرنك", qty: 2, unit: "pack" }])], LINES)!;
+    expect(d.report!.rows[0]).toMatchObject({ lineCode: null, packIssue: true });
+    expect(assignRow(d, 0, "can320", LINES)).toBe(d);
+    const put = assignRow(d, 0, "can250", LINES);
+    expect(put.report!.rows[0]).toMatchObject({ lineCode: "can250", matchedBy: "rep" });
+    expect(put.report!.rows[0]!.packIssue).toBeUndefined();
+    expect(put.fields["line:can250"]).toMatchObject({ value: 0, low: true, seenAs: "0 Carton + 2 Pack" });
   });
 });

@@ -35,10 +35,11 @@ describe("seedPilotStructure", () => {
     expect(lines.every((l) => l.id === `${companyId}-${l.code}` && l.active)).toBe(true);
     const by = Object.fromEntries(lines.map((l) => [l.code, l]));
     expect(by.coverage).toMatchObject({ unit: "outlets", kind: "coverage", nameAr: "التغطية" });
-    expect(by.food).toMatchObject({ unit: "cases", kind: "sales", nameAr: "أغذية", groupCode: "food", sizeMl: null, packsPerCase: 5 });
+    expect(by.food).toMatchObject({ unit: "cases", kind: "sales", nameAr: "أغذية", groupCode: "food", sizeMl: null, packsPerCase: null });
     for (const c of ["can185", "can250", "can320", "kinza"]) expect(by[c]).toMatchObject({ unit: "cases", kind: "sales" });
     expect(by.can185!.nameAr).toBe("كينزا 185 مل");
-    for (const [c, size] of [["can185", 185], ["can250", 250], ["can320", 320]] as const) expect(by[c]).toMatchObject({ groupCode: "beverage", sizeMl: size, packsPerCase: 5 });
+    // Only 250 ml is sold in packs (5 per case).
+    for (const [c, size, packs] of [["can185", 185, null], ["can250", 250, 5], ["can320", 320, null]] as const) expect(by[c]).toMatchObject({ groupCode: "beverage", sizeMl: size, packsPerCase: packs });
     expect(by.kinza).toMatchObject({ groupCode: null, sizeMl: null });
     expect(by.kinza!.nameEn).not.toBe("");
     expect(by.kinza!.nameUr).not.toBe("");

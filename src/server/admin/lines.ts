@@ -31,8 +31,8 @@ export type LineInput = {
   groupCode?: string | null;
   /** Optional package size in ml (1 to 5000); null for none. Omitted on an update: unchanged. */
   sizeMl?: number | null;
-  /** Packs per case (1 to 100). Omitted: 5 on a create, unchanged on an update. */
-  packsPerCase?: number;
+  /** Packs per case (1 to 100) for a line also sold in packs (250 ml: 5); null for none. Omitted: none on a create, unchanged on an update. */
+  packsPerCase?: number | null;
 };
 
 export type SaveLineResult = { ok: true; id: string } | { ok: false; errors: Record<string, string> };
@@ -151,7 +151,7 @@ export async function saveLine(ctx: Ctx, input: LineInput, opts: LineOpts = {}):
   const groupCode = input.groupCode === undefined ? undefined : input.groupCode === null ? null : String(input.groupCode).trim().toLowerCase() || null;
   if (groupCode !== undefined && groupCode !== null && !isGroupCode(groupCode)) errors.groupCode = "invalid";
   if (input.sizeMl !== undefined && input.sizeMl !== null && (!Number.isInteger(input.sizeMl) || input.sizeMl < 1 || input.sizeMl > SIZE_ML_MAX)) errors.sizeMl = "invalid";
-  if (input.packsPerCase !== undefined && (!Number.isInteger(input.packsPerCase) || input.packsPerCase < 1 || input.packsPerCase > PACKS_PER_CASE_MAX)) errors.packsPerCase = "invalid";
+  if (input.packsPerCase !== undefined && input.packsPerCase !== null && (!Number.isInteger(input.packsPerCase) || input.packsPerCase < 1 || input.packsPerCase > PACKS_PER_CASE_MAX)) errors.packsPerCase = "invalid";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const grouping = {
     ...(groupCode !== undefined ? { groupCode } : {}),

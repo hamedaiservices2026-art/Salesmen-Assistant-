@@ -372,6 +372,8 @@ describe("line groups, sizes and the standard lines", () => {
     await saveLine(admin(), { id, code: "k185", nameAr: "x", nameEn: "", nameUr: "", unit: "cases", kind: "sales", groupCode: "", sizeMl: null });
     const cleared = (await listAllLines(admin())).find((l) => l.lineId === id)!;
     expect([cleared.groupCode, cleared.sizeMl, cleared.packsPerCase]).toEqual([null, null, 4]);
+    await saveLine(admin(), { id, code: "k185", nameAr: "x", nameEn: "", nameUr: "", unit: "cases", kind: "sales", packsPerCase: null });
+    expect((await listAllLines(admin())).find((l) => l.lineId === id)!.packsPerCase).toBeNull();
   });
   it("refuses a bad group code, size or packs per case", async () => {
     const r = await saveLine(admin(), { code: "k1", nameAr: "x", nameEn: "", nameUr: "", unit: "cases", kind: "sales", groupCode: "a b", sizeMl: 0, packsPerCase: 101 });
@@ -383,7 +385,8 @@ describe("line groups, sizes and the standard lines", () => {
     const again = await createStandardLines(admin());
     expect(again.created).toEqual([]);
     const lines = await listAllLines(admin());
-    for (const size of [185, 250, 320]) expect(lines.some((l) => l.sizeMl === size && l.groupCode === "beverage" && l.packsPerCase === 5)).toBe(true);
+    // Only 250 ml is sold in packs (5 per case); 185 and 320 ml have none.
+    for (const [size, packs] of [[185, null], [250, 5], [320, null]] as const) expect(lines.some((l) => l.sizeMl === size && l.groupCode === "beverage" && l.packsPerCase === packs)).toBe(true);
     expect(first.created).not.toContain("food"); // the demo already has a line coded food
     await expect(createStandardLines(ahmed())).rejects.toBeInstanceOf(Forbidden);
   });

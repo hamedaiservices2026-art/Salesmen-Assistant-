@@ -521,7 +521,7 @@ describe("item lists (SalesBuzz) and specific failures", () => {
   async function addSizedLines() {
     await db.insert(s.targetLines).values([
       { id: "k250", companyId: "demo-co", code: "k250", nameAr: "كينزا 250", nameEn: "Kinza 250", nameUr: "Kinza 250", unit: "cases", kind: "sales", sort: 10, groupCode: "beverage", sizeMl: 250, packsPerCase: 5, createdAt: new Date("2026-10-01T00:00:00Z") },
-      { id: "k320", companyId: "demo-co", code: "k320", nameAr: "كينزا 320", nameEn: "Kinza 320", nameUr: "Kinza 320", unit: "cases", kind: "sales", sort: 11, groupCode: "beverage", sizeMl: 320, packsPerCase: 5, createdAt: new Date("2026-10-01T00:00:00Z") },
+      { id: "k320", companyId: "demo-co", code: "k320", nameAr: "كينزا 320", nameEn: "Kinza 320", nameUr: "Kinza 320", unit: "cases", kind: "sales", sort: 11, groupCode: "beverage", sizeMl: 320, packsPerCase: null, createdAt: new Date("2026-10-01T00:00:00Z") },
     ]);
   }
 

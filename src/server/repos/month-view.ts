@@ -22,7 +22,7 @@ export type LineView = {
   /** Category, package size and packs per case (see `LineInfo`). */
   groupCode: string | null;
   sizeMl: number | null;
-  packsPerCase: number;
+  packsPerCase: number | null;
   target: number;
   achieved: number;
   pace: ReturnType<typeof computePace>;

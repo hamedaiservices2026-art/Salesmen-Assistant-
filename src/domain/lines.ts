@@ -37,10 +37,12 @@ export function isDailyLine(l: { kind: LineKind }): boolean {
 // computed, never stored.
 
 /** How a line is grouped and how its report rows are converted. */
-export type LineGrouping = { groupCode: string | null; sizeMl: number | null; packsPerCase: number };
+/** `packsPerCase`: packs per case for a line sold in packs too (the 250 ml line: 5); null when it never is. */
+export type LineGrouping = { groupCode: string | null; sizeMl: number | null; packsPerCase: number | null };
 
 export const SIZE_ML_MAX = 5_000;
 export const PACKS_PER_CASE_MAX = 100;
+/** The 250 ml carton (×30) is five 6-pack shrinks; only that size is sold in packs. */
 export const DEFAULT_PACKS_PER_CASE = 5;
 
 /** Same shape as a line code. */
@@ -110,12 +112,12 @@ export function casesFromPacks(totalPacks: number, packsPerCase: number): { whol
 
 export type StandardLine = { code: string; nameAr: string; nameEn: string; nameUr: string; unit: Unit; kind: LineKind } & LineGrouping;
 
-/** The standard soft-drink and food lines a company can create in one click (and the pilot seeds). */
+/** The standard soft-drink and food lines a company can create in one click (and the pilot seeds). Only 250 ml is sold in packs (5 per case). */
 export const STANDARD_LINES: StandardLine[] = [
-  { code: "can185", nameAr: "كينزا 185 مل", nameEn: "Kinza 185 ml", nameUr: "کنزا 185 ملی لیٹر", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 185, packsPerCase: 5 },
+  { code: "can185", nameAr: "كينزا 185 مل", nameEn: "Kinza 185 ml", nameUr: "کنزا 185 ملی لیٹر", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 185, packsPerCase: null },
   { code: "can250", nameAr: "كينزا 250 مل", nameEn: "Kinza 250 ml", nameUr: "کنزا 250 ملی لیٹر", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 250, packsPerCase: 5 },
-  { code: "can320", nameAr: "كينزا 320 مل", nameEn: "Kinza 320 ml", nameUr: "کنزا 320 ملی لیٹر", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 320, packsPerCase: 5 },
-  { code: "food", nameAr: "أغذية", nameEn: "Food", nameUr: "اشیائے خوردونوش", unit: "cases", kind: "sales", groupCode: "food", sizeMl: null, packsPerCase: 5 },
+  { code: "can320", nameAr: "كينزا 320 مل", nameEn: "Kinza 320 ml", nameUr: "کنزا 320 ملی لیٹر", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 320, packsPerCase: null },
+  { code: "food", nameAr: "أغذية", nameEn: "Food", nameUr: "اشیائے خوردونوش", unit: "cases", kind: "sales", groupCode: "food", sizeMl: null, packsPerCase: null },
 ];
 
 /**

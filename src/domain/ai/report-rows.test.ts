@@ -19,10 +19,10 @@ import {
 } from "./report-rows";
 
 const LINES: MatchLine[] = [
-  { code: "can185", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 185, packsPerCase: 5 },
+  { code: "can185", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 185, packsPerCase: null },
   { code: "can250", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 250, packsPerCase: 5 },
-  { code: "can320", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 320, packsPerCase: 5 },
-  { code: "food", unit: "cases", kind: "sales", groupCode: "food", sizeMl: null, packsPerCase: 5 },
+  { code: "can320", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 320, packsPerCase: null },
+  { code: "food", unit: "cases", kind: "sales", groupCode: "food", sizeMl: null, packsPerCase: null },
 ];
 const row = (name: string, qty: number, unit: "carton" | "pack" = "carton", confidence = 0.95, value: number | null = null): ReportRow => ({ name, qty, unit, value, confidence });
 
@@ -100,10 +100,20 @@ describe("line figures", () => {
     const rows = matchRows([row("A 250مل", 10), row("B 250مل", 2, "pack"), row("C 250مل", 2, "pack"), row("D 320مل", 3)], LINES);
     const figures = lineFigures(rows, LINES);
     expect(figures.find((f) => f.code === "can250")).toMatchObject({ packs: 54, cartons: 10, packRows: 4, amount: 11, remainderPacks: 4, low: true });
-    expect(figures.find((f) => f.code === "can320")).toMatchObject({ packs: 15, amount: 3, remainderPacks: 0, low: false });
+    expect(figures.find((f) => f.code === "can320")).toMatchObject({ cartons: 3, amount: 3, remainderPacks: 0, low: false, packsPerCase: null });
     const fields = rowFields(figures);
     expect(fields["line:can250"]).toMatchObject({ value: 11, low: true, seenAs: "10 Carton + 4 Pack" });
     expect(fields["line:can320"]).toMatchObject({ value: 3, low: false });
+  });
+  it("never converts a Pack row for a line not sold in packs (only 250 ml is): it is left for the rep", () => {
+    const rows = matchRows([row("كينزا كولا 320مل × 6 شرنك", 2, "pack"), row("بسكويت", 3, "pack"), row("كينزا 320مل", 4)], LINES);
+    expect(rows.map((r) => [r.lineCode, r.packIssue ?? false])).toEqual([
+      [null, true],
+      [null, true],
+      ["can320", false],
+    ]);
+    expect(lineFigures(rows, LINES)).toEqual([expect.objectContaining({ code: "can320", amount: 4, packsPerCase: null, remainderPacks: 0, low: false })]);
+    expect(reportWarnings({ rows, footer: { totalQty: null, totalValue: null }, photos: 1 })).toEqual([{ kind: "unmatched", count: 2 }]);
   });
   it("leaves out skipped and unmatched rows", () => {
     const rows = matchRows([row("A 250مل", 10), row("X 330مل", 5)], LINES);
@@ -111,7 +121,7 @@ describe("line figures", () => {
     expect(lineFigures(rows, LINES)).toEqual([]);
   });
   it("takes values for a value line", () => {
-    const valueLines: MatchLine[] = [{ code: "food", unit: "value", kind: "sales", groupCode: "food", sizeMl: null, packsPerCase: 5 }];
+    const valueLines: MatchLine[] = [{ code: "food", unit: "value", kind: "sales", groupCode: "food", sizeMl: null, packsPerCase: null }];
     const figures = lineFigures(matchRows([row("بسكويت", 2, "carton", 0.95, 1250), row("شاي", 1, "carton", 0.95, 300)], valueLines), valueLines);
     expect(figures[0]).toMatchObject({ amount: 1550, low: false });
   });

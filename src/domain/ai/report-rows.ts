@@ -8,7 +8,7 @@
 // food; anything else is "unmatched" and shown to the rep. Values stay integers: quantities in
 // units, money in halalas, cases from packs via each line's packs per case.
 import { z } from "zod";
-import { casesFromPacks, DEFAULT_PACKS_PER_CASE, type LineKind } from "@/domain/lines";
+import { casesFromPacks, type LineKind } from "@/domain/lines";
 import { maxAmountFor, parseAmount, type Unit } from "@/domain/money";
 import { westernDigits } from "@/domain/digits";
 import { lineKey, LOW_CONFIDENCE, type DraftField, type DraftKey } from "./draft";
@@ -45,6 +45,8 @@ export type MatchedRow = ReportRow & {
   conflict?: number[];
   /** How many photos showed this row (more than one: an overlap). */
   seen?: number;
+  /** A Pack row whose line is not sold in packs (no packs per case): not converted, left for the rep. */
+  packIssue?: boolean;
 };
 
 /** The footer totals: quantity in hundredths of a unit (`108.00` → 10800), value in halalas. */
@@ -151,7 +153,8 @@ export function readPhotoRows(raw: unknown): { rows: ReportRow[]; footer: Report
 // Matching rows to lines
 
 /** What the matcher needs of a line. */
-export type MatchLine = { code: string; unit: Unit; kind: LineKind; groupCode: string | null; sizeMl: number | null; packsPerCase: number };
+/** `packsPerCase` null: the line is not sold in packs (only 250 ml is), so a Pack row is never converted for it. */
+export type MatchLine = { code: string; unit: Unit; kind: LineKind; groupCode: string | null; sizeMl: number | null; packsPerCase: number | null };
 /** An admin's item-name pattern for a line (the mapping screen's labels for `line:<code>`). */
 export type RowPattern = { lineCode: string; pattern: string };
 
@@ -178,7 +181,25 @@ export function sizeOfName(name: string): number | null {
  * lines: unmatched); (2) its size, when exactly one active daily sales line in cases has that size;
  * (3) a name with no size goes to the single sales line of group `food`. Else unmatched.
  */
-export function matchRow(row: ReportRow, lines: readonly MatchLine[], patterns: readonly RowPattern[] = []): { lineCode: string | null; matchedBy: RowMatch | null } {
+export function matchRow(row: ReportRow, lines: readonly MatchLine[], patterns: readonly RowPattern[] = []): { lineCode: string | null; matchedBy: RowMatch | null; packIssue?: boolean } {
+  const found = findLine(row, lines, patterns);
+  if (found.lineCode === null || row.unit !== "pack") return found;
+  // A Pack row counts only on a line sold in packs (or a line in money, which takes its value).
+  const line = lines.find((l) => l.code === found.lineCode)!;
+  return line.unit === "value" || packsOf(line) !== null ? found : { lineCode: null, matchedBy: null, packIssue: true };
+}
+
+/** The line's packs per case, or null when it is not sold in packs. */
+export function packsOf(line: { packsPerCase: number | null }): number | null {
+  return typeof line.packsPerCase === "number" && Number.isInteger(line.packsPerCase) && line.packsPerCase > 0 ? line.packsPerCase : null;
+}
+
+/** May the rep put this row on this line? A Pack row only on a line sold in packs or in money. */
+export function rowFitsLine(row: Pick<ReportRow, "unit">, line: MatchLine): boolean {
+  return row.unit !== "pack" || line.unit === "value" || packsOf(line) !== null;
+}
+
+function findLine(row: ReportRow, lines: readonly MatchLine[], patterns: readonly RowPattern[]): { lineCode: string | null; matchedBy: RowMatch | null } {
   const key = itemKey(row.name);
   const known = new Set(lines.map((l) => l.code));
   let best: { len: number; codes: Set<string> } | null = null;
@@ -248,11 +269,11 @@ export function mergeRows(photos: readonly (readonly MatchedRow[])[]): MatchedRo
 export type LineFromRows = {
   code: string;
   unit: Unit;
-  /** Cases lines: the exact total in packs (cartons × packs per case + packs). */
+  /** Cases lines sold in packs: the exact total in packs (cartons × packs per case + packs); else the cartons. */
   packs: number;
   cartons: number;
   packRows: number;
-  packsPerCase: number;
+  packsPerCase: number | null;
   /** The figure for the line: cases rounded half up, or the money in halalas for a value line. */
   amount: number;
   /** Cases: the packs that do not make a whole case (shown to the rep). */
@@ -270,7 +291,9 @@ export function lineFigures(rows: readonly MatchedRow[], lines: readonly MatchLi
     if (r.skipped || r.lineCode === null) continue;
     const line = byCode.get(r.lineCode);
     if (!line) continue;
-    const ppc = Number.isInteger(line.packsPerCase) && line.packsPerCase > 0 ? line.packsPerCase : DEFAULT_PACKS_PER_CASE;
+    const ppc = packsOf(line);
+    // A Pack row on a line not sold in packs is never converted (the matcher leaves it unmatched).
+    if (line.unit !== "value" && r.unit === "pack" && ppc === null) continue;
     const f = out.get(line.code) ?? { code: line.code, unit: line.unit, packs: 0, cartons: 0, packRows: 0, packsPerCase: ppc, amount: 0, remainderPacks: 0, confidence: 1, low: false, rows: 0 };
     f.rows += 1;
     f.confidence = Math.min(f.confidence, r.confidence);
@@ -282,13 +305,17 @@ export function lineFigures(rows: readonly MatchedRow[], lines: readonly MatchLi
       f.packs += r.qty;
       f.packRows += r.qty;
     } else {
-      f.packs += r.qty * ppc;
+      f.packs += r.qty * (ppc ?? 1);
       f.cartons += r.qty;
     }
     out.set(line.code, f);
   }
   for (const f of out.values()) {
     if (f.unit === "value") continue;
+    if (f.packsPerCase === null) {
+      f.amount = f.cartons;
+      continue;
+    }
     const c = casesFromPacks(f.packs, f.packsPerCase);
     f.amount = c.rounded;
     f.remainderPacks = c.remainderPacks;
@@ -339,7 +366,7 @@ export function reportWarnings(report: DraftReport, figures: readonly LineFromRo
   if (unmatched > 0) out.push({ kind: "unmatched", count: unmatched });
   const conflicts = rows.filter((r) => (r.conflict?.length ?? 0) > 0).length;
   if (conflicts > 0) out.push({ kind: "conflict", count: conflicts });
-  for (const f of figures) if (f.unit !== "value" && f.remainderPacks > 0) out.push({ kind: "remainder", code: f.code, packs: f.remainderPacks, packsPerCase: f.packsPerCase });
+  for (const f of figures) if (f.unit !== "value" && f.packsPerCase !== null && f.remainderPacks > 0) out.push({ kind: "remainder", code: f.code, packs: f.remainderPacks, packsPerCase: f.packsPerCase });
   return out;
 }
 

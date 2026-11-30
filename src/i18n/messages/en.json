@@ -354,7 +354,8 @@
         "unmatched": "{count, plural, one {# row has} other {# rows have}} no line yet. Choose a line or \"Do not count it\" below.",
         "conflict": "{count, plural, one {# item was} other {# items were}} read with two different quantities. Check the figure.",
         "remainder": "{line}: {packs} packs do not make a whole case ({ppc} packs per case), so it was rounded to the nearest case. Change it if needed."
-      }
+      },
+      "packNoLine": "A Pack row, but the line of this size is not sold in packs. Choose a line sold in packs (250 ml) or \"Do not count it\":"
     },
     "groupTotal": "{group} total: {amount} {unit}",
     "photoHint": "You can choose up to 6 photos of the sales screen (the last row of one photo may repeat in the next).",
@@ -751,7 +752,7 @@
         "sizeMl": "Size (ml)",
         "sizeHint": "Optional: 185, 250 or 320. Report rows with this size go to this line.",
         "packsPerCase": "Packs per case",
-        "packsHint": "Converts Pack rows to cases (default 5)."
+        "packsHint": "Only for a line also sold in packs (250 ml: 5). Leave empty for other sizes and food: their Pack rows are not converted."
       },
       "kinds": {
         "sales": "Sales",
@@ -800,7 +801,7 @@
       "packsShort": "{n} packs/case",
       "standard": {
         "title": "Standard beverage and food lines",
-        "body": "Creates the Kinza 185, 250 and 320 ml lines (beverage category, in cases) and the Food line, only those missing: {codes}. You can edit them afterwards.",
+        "body": "Creates the Kinza 185, 250 and 320 ml lines (beverage category, in cases; only 250 ml is also sold in packs, 5 per case) and the Food line, only those missing: {codes}. You can edit them afterwards.",
         "button": "Create the standard lines",
         "done": "{count, plural, =0 {Nothing to create.} one {# line created.} other {# lines created.}}"
       }
