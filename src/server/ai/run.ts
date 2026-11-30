@@ -47,6 +47,8 @@ export type RunJob<T> = {
   deadlineAt?: number;
   /** For an stt job: providers that cannot take this recording are skipped without a request (R48). */
   audioMime?: AudioMime;
+  /** An unusable reply (`invalid_output`) also gets the same provider's fallback model, once. */
+  fallbackOnInvalid?: boolean;
 };
 
 type Attempt<T> = { ok: true; value: T; usage: Usage } | { ok: false; code: AiErrorCode; retryAfterMs?: number };
@@ -181,7 +183,7 @@ export async function runAi<T>(job: RunJob<T>, deps: Partial<RunDeps> = {}): Pro
       // Overloaded (503) or rate limited after the retry budget: the same provider's fallback
       // model gets one attempt inside the same deadline, recorded with the model actually used.
       const failed = lastCode as AiErrorCode;
-      if (failed === "provider_error" || failed === "rate_limited") {
+      if (failed === "provider_error" || failed === "rate_limited" || (failed === "invalid_output" && job.fallbackOnInvalid === true)) {
         const variant = p.modelFallback?.(job.kind) ?? null;
         if (variant !== null && variant.modelFor(job.kind) !== null) {
           const fb = await tryProvider(variant, 1, true);

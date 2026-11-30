@@ -26,6 +26,30 @@ const FieldSchema = z
   // A field cannot claim to be confident when the confidence says otherwise.
   .refine((f) => f.low || f.confidence >= LOW_CONFIDENCE);
 
+const RowSchema = z
+  .object({
+    name: z.string().max(120),
+    qty: z.number().int().min(0).max(100_000_000),
+    unit: z.enum(["carton", "pack"]),
+    value: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable(),
+    confidence: z.number().min(0).max(1),
+    unitGuessed: z.boolean().optional(),
+    lineCode: z.string().max(32).nullable(),
+    matchedBy: z.enum(["pattern", "size", "group", "rep"]).nullable(),
+    skipped: z.boolean().optional(),
+    conflict: z.array(z.number().int().min(0).max(100_000_000)).max(10).optional(),
+    seen: z.number().int().min(1).max(12).optional(),
+  })
+  .strict();
+
+const ReportSchema = z
+  .object({
+    rows: z.array(RowSchema).max(400),
+    footer: z.object({ totalQty: z.number().int().min(0).nullable(), totalValue: z.number().int().min(0).nullable() }).strict(),
+    photos: z.number().int().min(1).max(12),
+  })
+  .strict();
+
 const DraftSchema = z
   .object({
     source: z.enum(["photo", "voice"]),
@@ -36,6 +60,7 @@ const DraftSchema = z
       .max(60),
     reportDate: isoDate.nullable(),
     dateMismatch: z.boolean(),
+    report: ReportSchema.optional(),
   })
   .strict();
 

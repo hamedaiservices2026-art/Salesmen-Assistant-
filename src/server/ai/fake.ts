@@ -1,6 +1,7 @@
 import { normaliseArabic } from "@/domain/ai/normalise";
 import { PHOTO_MAX_PIXELS, PHOTO_MAX_SIDE, sniffImage } from "@/domain/files";
 import { loadSharp } from "@/server/files/sharp";
+import salesbuzz from "@/domain/ai/fixtures/salesbuzz-2026-11-30.json";
 import { AiError, type AiProvider, type ChatRequest, type TextResult } from "./types";
 
 // The deterministic, offline provider used by every test and end-to-end run. A pure function of its
@@ -68,6 +69,13 @@ const REPORT_A =
 const REPORT_B =
   '{"reportDate":"2026-11-12","fields":[{"key":"line:bev","value":"118","confidence":0.97},{"key":"line:food","value":"7,9OO","confidence":0.9},{"key":"line:zzz","value":"5","confidence":0.9},{"key":"cashSales","value":"14,800","confidence":0.96},{"key":"creditSales","value":"999999999999999","confidence":0.9},{"key":"expenses","value":"-150","confidence":0.9},{"key":"sold","value":"118.5","confidence":0.9}]}';
 const NOT_JSON_REPORT = "Sure! Here are the numbers: bev 118";
+// The SalesBuzz item list in two photos (the owner's real report of 2026-11-30, re-dated to the demo
+// day): the second photo starts with the last row of the first (the overlap) and ends with two Pack
+// rows. A third photo is too blurred to read.
+const SB_TOP = JSON.stringify({ ...salesbuzz.photos[0], reportDate: "2026-11-14" });
+const SB_OVERLAP_ROW = { name: "كينزا كولا - مشروب غازي - 320مل × 24 حبة", qty: "8", unit: "Carton", value: "319.71", confidence: 0.9 };
+const SB_BOTTOM = JSON.stringify({ ...salesbuzz.photos[1], rows: [SB_OVERLAP_ROW, ...salesbuzz.photos[1]!.rows] });
+const SB_BLURRY = '{"reportDate":null,"screen":"other","problem":"blurry","fields":[],"rows":[],"footer":{"totalQty":null,"totalValue":null}}';
 
 const TRANSCRIPT_V1 = "مشروبات مية وعشرين كرتونة، أغذية ٨٢٥٠ ريال، تحصيل عشرين ألف، نقدي خمسة آلاف وخمسمية";
 const TRANSCRIPTS: Record<string, string> = {
@@ -229,6 +237,9 @@ async function visionReply(image: Uint8Array): Promise<string> {
   if (width === undefined) throw new AiError("bad_request", "fake");
   if (width === 641) return REPORT_B;
   if (width === 642) return NOT_JSON_REPORT;
+  if (width === 643) return SB_TOP;
+  if (width === 644) return SB_BOTTOM;
+  if (width === 645) return SB_BLURRY;
   return REPORT_A;
 }
 

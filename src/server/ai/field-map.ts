@@ -132,3 +132,26 @@ export async function loadVocabulary(ctx: Ctx): Promise<VocabularyEntry[]> {
   const [lines, stored] = await Promise.all([loadLines(ctx), loadStored(ctx)]);
   return vocabulary(lines, stored.aliases);
 }
+
+/**
+ * The admin's labels for the company's lines as item-name patterns for report rows (`line:<code>`
+ * keys only, cleaned again, at most 8 per line). Read only; any role that uses the app.
+ */
+export async function loadRowPatterns(ctx: Ctx): Promise<{ lineCode: string; pattern: string }[]> {
+  assertRole(ctx, ["rep", "supervisor", "admin"]);
+  const [lines, stored] = await Promise.all([loadLines(ctx), loadStored(ctx)]);
+  const out: { lineCode: string; pattern: string }[] = [];
+  for (const l of lines) {
+    const own = stored.aliases[lineKey(l.code)];
+    if (!Array.isArray(own)) continue;
+    let taken = 0;
+    for (const a of own) {
+      if (taken >= ALIASES_PER_FIELD) break;
+      const c = typeof a === "string" ? cleanAlias(a) : null;
+      if (c === null) continue;
+      taken += 1;
+      out.push({ lineCode: l.code, pattern: c });
+    }
+  }
+  return out;
+}

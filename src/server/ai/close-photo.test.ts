@@ -516,3 +516,32 @@ describe("POST /app/ai/close-photo (handleClosePhotoPost)", () => {
     expect(await unreadable.json()).toEqual({ reason: "unreadable" });
   });
 });
+
+describe("item lists (SalesBuzz) and specific failures", () => {
+  async function addSizedLines() {
+    await db.insert(s.targetLines).values([
+      { id: "k250", companyId: "demo-co", code: "k250", nameAr: "كينزا 250", nameEn: "Kinza 250", nameUr: "Kinza 250", unit: "cases", kind: "sales", sort: 10, groupCode: "beverage", sizeMl: 250, packsPerCase: 5, createdAt: new Date("2026-10-01T00:00:00Z") },
+      { id: "k320", companyId: "demo-co", code: "k320", nameAr: "كينزا 320", nameEn: "Kinza 320", nameUr: "Kinza 320", unit: "cases", kind: "sales", sort: 11, groupCode: "beverage", sizeMl: 320, packsPerCase: 5, createdAt: new Date("2026-10-01T00:00:00Z") },
+    ]);
+  }
+
+  it("reads the rows of a list photo, matches them by size and sums them per line", async () => {
+    await addSizedLines();
+    const r = await draftFromPhoto(ahmed(), { date: TODAY, bytes: await grey(643) }, { today: TODAY, now: NOW, store, config: FAKE });
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.draft.report?.rows).toHaveLength(13);
+    expect(r.draft.report?.footer).toEqual({ totalQty: 10800, totalValue: 392870 });
+    expect(r.draft.fields["line:k250"]).toMatchObject({ value: 73, low: false });
+    // The cut last row has no unit: carton is assumed and the line must be checked.
+    expect(r.draft.fields["line:k320"]).toMatchObject({ value: 16, low: true });
+    expect(r.draft.fields["line:bev"]).toBeUndefined();
+    expect(r.draft.reportDate).toBe(TODAY);
+  });
+
+  it("a photo the model calls blurred is refused as blurry, and the stored photo is removed", async () => {
+    const r = await draftFromPhoto(ahmed(), { date: TODAY, bytes: await grey(645) }, { today: TODAY, now: NOW, store, config: FAKE });
+    expect(r).toEqual({ ok: false, reason: "blurry" });
+    const kept = await db.select().from(s.files).where(and(eq(s.files.userId, "ahmed"), sql`${s.files.deletedAt} is null`));
+    expect(kept).toHaveLength(0);
+  });
+});

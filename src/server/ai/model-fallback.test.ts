@@ -46,6 +46,21 @@ describe("Gemini same-provider model fallback", () => {
     expect(urls.every((u) => new URL(u).host === "generativelanguage.googleapis.com")).toBe(true);
   });
 
+  it("an unusable reply moves to the fallback model only when the job asks for it (a photo)", async () => {
+    const reply = (url: string) => (url.includes("hydrogen") ? ok('{"rows":[]}') : ok('{"ok":true}'));
+    const strict = (t: string) => {
+      const v = parseJsonReply(t) as Record<string, unknown> | null;
+      return v && v.ok === true ? v : null;
+    };
+    const a = setup({ OPENROUTER_API_KEY: "" }, reply);
+    const plain = await runAi({ ...job(a.providers), parse: strict }, deps);
+    expect(plain.ok).toBe(false);
+    const b = setup({}, reply);
+    const r = await runAi({ ...job(b.providers), parse: strict, fallbackOnInvalid: true }, deps);
+    expect(r).toMatchObject({ ok: true, model: "gemini-3.5-flash-lite", fallback: true });
+    expect(b.urls.map((u) => new URL(u).pathname.split("/").pop())).toEqual(["gemini-4-hydrogen:generateContent", "gemini-3.5-flash-lite:generateContent"]);
+  });
+
   it("a 429 on the primary also moves to the fallback model", async () => {
     const { providers } = setup({}, (url) => (url.includes("hydrogen") ? new Response("{}", { status: 429 }) : ok('{"ok":true}')));
     const r = await runAi(job(providers), deps);

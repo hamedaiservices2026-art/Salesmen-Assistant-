@@ -35,6 +35,10 @@ export const AI_READ_REASONS = [
   "busy",
   "unauthorized",
   "bad_request",
+  "blurry",
+  "too_dark",
+  "not_report",
+  "cut_off",
 ] as const;
 export type ReadReason = (typeof AI_READ_REASONS)[number];
 
@@ -110,6 +114,10 @@ export function readErrorKey(kind: ReadKind | "transcribe" | "ask", reason: stri
     case "too_many_pixels":
     case "corrupt":
     case "busy":
+    case "blurry":
+    case "too_dark":
+    case "not_report":
+    case "cut_off":
       return `close.read.errors.${reason}`;
     case "too_large":
       return kind === "voice" ? "close.read.errors.audio_too_large" : "close.read.errors.too_large";

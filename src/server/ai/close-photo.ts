@@ -1,6 +1,7 @@
 import type { ISODate } from "@/domain/calendar";
 import { AI_REQUESTED_WITH, type CloseDraft, type DraftLine } from "@/domain/ai/draft";
 import { toDraft } from "@/domain/ai/extraction";
+import { lineFigures, matchRows, readPhotoRows, rowFields, type MatchLine, type PhotoProblem } from "@/domain/ai/report-rows";
 import { PHOTO_MAX_BYTES } from "@/domain/files";
 import { isDailyLine } from "@/domain/lines";
 import { assertOwnContext, assertRole } from "@/server/auth/roles";
@@ -17,9 +18,9 @@ import { aiCall, logRejection, type AiCallFail } from "./call";
 import { peekAi, peekUpload } from "./quota";
 import { readAiConfig, type AiConfig } from "./config";
 import { createDraftReceipt } from "./drafts";
-import { loadVocabulary } from "./field-map";
+import { loadRowPatterns, loadVocabulary } from "./field-map";
 import { parseJsonReply } from "./json";
-import { extractionPrompt } from "./prompts/extract";
+import { photoExtractionPrompt } from "./prompts/extract";
 import type { RunDeps } from "./run";
 import type { AiProvider } from "./types";
 
@@ -32,7 +33,8 @@ export const CLOSE_PHOTO_MAX_BODY = PHOTO_MAX_BYTES + 65_536;
 export const CLOSE_PHOTO_BUDGET_MS = 50_000;
 /** Below this much time left, no provider is called (the photo is refused as `failed`). */
 const MIN_PROVIDER_MS = 5_000;
-const MAX_OUTPUT_TOKENS = 1_500;
+/** A full screen of item rows (up to about 20 rows of long Arabic names) needs room. */
+const MAX_OUTPUT_TOKENS = 4_000;
 
 export type ClosePhotoFail = {
   ok: false;
@@ -45,7 +47,8 @@ export type ClosePhotoFail = {
     | "too_many_pixels"
     | "corrupt"
     | "busy"
-    | "storage_failed";
+    | "storage_failed"
+    | PhotoProblem;
 };
 export type ClosePhotoResult = { ok: true; draft: CloseDraft; draftId: string; fileId: string; fallback: boolean } | ClosePhotoFail;
 
@@ -63,6 +66,41 @@ export type ClosePhotoOpts = {
 };
 
 const fail = (reason: ClosePhotoFail["reason"]): ClosePhotoFail => ({ ok: false, reason });
+
+/** The company's daily lines in use, as the report-row matcher knows them (size, group, packs per case). */
+export async function matchLines(ctx: Ctx): Promise<MatchLine[]> {
+  return (await loadLines(ctx))
+    .filter(isDailyLine)
+    .map((l) => ({ code: l.code, unit: l.unit, kind: l.kind, groupCode: l.groupCode, sizeMl: l.sizeMl, packsPerCase: l.packsPerCase }));
+}
+
+/**
+ * A photo reply as a draft: the labelled fields through `toDraft` (unchanged rules), then the item
+ * rows (`readPhotoRows`), matched to lines; when there are rows, the line fields are their sums
+ * (never the model's own line figures). Null when the reply is not JSON of the shape, or holds
+ * neither a field nor a row; `onProblem` hears the model's reason for an empty reading.
+ */
+export function photoDraft(
+  raw: unknown,
+  ctx: { date: ISODate; lines: DraftLine[]; matchLines: MatchLine[]; patterns: { lineCode: string; pattern: string }[] },
+  onProblem: (p: PhotoProblem) => void = () => {},
+): CloseDraft | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const draft = toDraft({ reportDate: o.reportDate ?? null, fields: Array.isArray(o.fields) ? o.fields : [] }, { source: "photo", date: ctx.date, lines: ctx.lines });
+  const read = readPhotoRows(raw);
+  if (draft === null || read === null) return null;
+  if (read.rows.length === 0) {
+    if (Object.keys(draft.fields).length > 0) return draft;
+    if (read.problem) onProblem(read.problem);
+    return null;
+  }
+  const rows = matchRows(read.rows, ctx.matchLines, ctx.patterns);
+  const fields: CloseDraft["fields"] = {};
+  for (const [k, f] of Object.entries(draft.fields)) if (!k.startsWith("line:")) fields[k as keyof CloseDraft["fields"]] = f;
+  Object.assign(fields, rowFields(lineFigures(rows, ctx.matchLines)));
+  return { ...draft, fields, report: { rows, footer: read.footer, photos: 1 } };
+}
 
 /** The company's daily lines in use, as a draft knows them. */
 export async function draftLines(ctx: Ctx): Promise<DraftLine[]> {
@@ -112,8 +150,9 @@ export async function draftFromPhoto(ctx: Ctx, input: { date: ISODate; bytes: Ui
 
   try {
     if (deadlineAt - Date.now() < MIN_PROVIDER_MS) return await discard("failed");
-    const [lines, vocab] = await Promise.all([draftLines(ctx), loadVocabulary(ctx)]);
-    const { system, prompt } = extractionPrompt(vocab, "photo");
+    const [lines, vocab, mLines, patterns] = await Promise.all([draftLines(ctx), loadVocabulary(ctx), matchLines(ctx), loadRowPatterns(ctx)]);
+    const { system, prompt } = photoExtractionPrompt(vocab);
+    let problem: PhotoProblem | null = null;
     const image = upload.jpeg;
     const r = await aiCall(
       ctx,
@@ -121,16 +160,19 @@ export async function draftFromPhoto(ctx: Ctx, input: { date: ISODate; bytes: Ui
         kind: "vision",
         feature: "close_photo",
         call: (p, signal) => p.vision({ image, system, prompt, maxOutputTokens: MAX_OUTPUT_TOKENS }, signal),
-        // A draft with no usable field is not an answer: `invalid_output`, so the next provider
-        // is tried and the usage row does not record a success (R74).
-        parse: (text) => {
-          const draft = toDraft(parseJsonReply(text), { source: "photo", date: input.date, lines });
-          return draft !== null && Object.keys(draft.fields).length > 0 ? draft : null;
-        },
+        // A draft with no usable field and no row is not an answer: `invalid_output`, so the
+        // fallback model and the next provider are tried and the usage row does not record a
+        // success (R74). The model's reason for an empty reading is kept for the rep.
+        parse: (text) =>
+          photoDraft(parseJsonReply(text), { date: input.date, lines, matchLines: mLines, patterns }, (p) => {
+            problem = p;
+          }),
+        fallbackOnInvalid: true,
       },
       { now, config, providers: opts.providers, deps: opts.deps, deadlineAt },
     );
-    if (!r.ok) return await discard(r.reason);
+    // Nothing readable: the model's specific reason (blurry, too dark, not a report) when it gave one.
+    if (!r.ok) return await discard(r.reason === "unreadable" && problem !== null ? problem : r.reason);
 
     const draftId = await createDraftReceipt(ctx, { date: input.date, source: "photo", fileId }, now);
     return { ok: true, draft: r.value, draftId, fileId, fallback: r.fallback };
@@ -159,6 +201,10 @@ const STATUS: Record<ClosePhotoFail["reason"], number> = {
   corrupt: 400,
   busy: 503,
   storage_failed: 500,
+  blurry: 422,
+  too_dark: 422,
+  not_report: 422,
+  cut_off: 422,
 };
 const BUSY_RETRY_AFTER_SECONDS = 5;
 

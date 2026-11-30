@@ -1,0 +1,42 @@
+{
+  "note": "What a correct reading of the owner's two real SalesBuzz photos of 2026-11-30 returns (typed from the photos; the photos themselves are not in the repository).",
+  "photos": [
+    {
+      "reportDate": "2026-11-30",
+      "screen": "salesbuzz",
+      "problem": null,
+      "fields": [],
+      "rows": [
+        { "name": "كينزا ليمون زيرو- مشروب غازي 250مل*30حبة", "qty": "10", "unit": "Carton", "value": "368.00", "confidence": 0.95 },
+        { "name": "كينزا مياه غازية - 250مل *30حبة", "qty": "2", "unit": "Carton", "value": "77.06", "confidence": 0.93 },
+        { "name": "كينزا كولا دايت - 320مل * 24حبة", "qty": "2", "unit": "Carton", "value": "79.92", "confidence": 0.95 },
+        { "name": "كينزا ليمون زيرو - 320مل * 24حبة", "qty": "3", "unit": "Carton", "value": "119.88", "confidence": 0.95 },
+        { "name": "كينزا رمان - مشروب غازي - 320مل *24 حبة", "qty": "3", "unit": "Carton", "value": "119.88", "confidence": 0.95 },
+        { "name": "كينزا كولا دايت - مشروب غازي 250مل*30حبة", "qty": "7", "unit": "Carton", "value": "257.60", "confidence": 0.95 },
+        { "name": "كينزا كولا - مشروب غازي - 250مل × 30 حبة", "qty": "24", "unit": "Carton", "value": "883.20", "confidence": 0.95 },
+        { "name": "كينزا حمضيات -مشروب غازي- 250مل × 30 حبة", "qty": "12", "unit": "Carton", "value": "441.60", "confidence": 0.95 },
+        { "name": "كينزا ليمون -مشروب غازي - 250مل × 30 حبة", "qty": "8", "unit": "Carton", "value": "294.40", "confidence": 0.95 },
+        { "name": "كينزا برتقال -مشروب غازي- 250مل × 30 حبة", "qty": "5", "unit": "Carton", "value": "184.00", "confidence": 0.95 },
+        { "name": "كينزا توت بري-مشروب غازي- 250مل × 30 حبة", "qty": "4", "unit": "Carton", "value": "147.20", "confidence": 0.95 },
+        { "name": "كينزا رمان - مشروب غازي - 250مل × 30 حبة", "qty": "1", "unit": "Carton", "value": "36.80", "confidence": 0.95 },
+        { "name": "كينزا كولا - مشروب غازي - 320مل × 24 حبة", "qty": "8", "unit": null, "value": null, "confidence": 0.85 }
+      ],
+      "footer": { "totalQty": "108.00", "totalValue": "3928.70" }
+    },
+    {
+      "reportDate": null,
+      "screen": "salesbuzz",
+      "problem": null,
+      "fields": [],
+      "rows": [
+        { "name": "كينزا حمضيات - مشروب غازي 320مل × 24 حبة", "qty": "6", "unit": "Carton", "value": "239.79", "confidence": 0.95 },
+        { "name": "كينزا ليمون -مشروب غازي - 320مل × 24 حبة", "qty": "4", "unit": "Carton", "value": "159.85", "confidence": 0.95 },
+        { "name": "كينزا برتقال -مشروب غازي- 320مل × 24 حبة", "qty": "4", "unit": "Carton", "value": "159.85", "confidence": 0.95 },
+        { "name": "كينزا توت بري-مشروب غازي- 320مل × 24 حبة", "qty": "1", "unit": "Carton", "value": "39.96", "confidence": 0.95 },
+        { "name": "كينزا دايت كولا-م غازي-250مل×6حبة -شرنك", "qty": "2", "unit": "Pack", "value": "0.00", "confidence": 0.93 },
+        { "name": "كينزا ليمون زيرو-م غازي-250مل×6حبة -شرنك", "qty": "2", "unit": "Pack", "value": "0.00", "confidence": 0.93 }
+      ],
+      "footer": { "totalQty": "108.00", "totalValue": "3928.70" }
+    }
+  ]
+}

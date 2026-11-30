@@ -17,6 +17,8 @@ export type AiCallSpec<T> = {
   parse: (text: string) => T | null;
   /** A topic code from a closed list (Task 15); anything else is stored as null. */
   topic?: string | null;
+  /** An unusable reply also gets the provider's fallback model (vision: a misread photo may read on another model). */
+  fallbackOnInvalid?: boolean;
   /** For an stt job: providers that refuse this recording are skipped (R48). */
   audioMime?: AudioMime;
 };
@@ -113,7 +115,7 @@ export async function aiCall<T>(
   try {
     const providers = providersFor;
     r = await runAi(
-      { kind, providers, call: spec.call, parse: spec.parse, deadlineAt: opts.deadlineAt, audioMime: spec.audioMime },
+      { kind, providers, call: spec.call, parse: spec.parse, deadlineAt: opts.deadlineAt, audioMime: spec.audioMime, fallbackOnInvalid: spec.fallbackOnInvalid },
       opts.deps,
     );
     row = {
