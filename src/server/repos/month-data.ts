@@ -27,6 +27,12 @@ export type LineInfo = {
   kind: LineKind;
   /** The date the line was created, in the company's time zone. */
   createdOn: ISODate;
+  /** Optional category (beverage, food, ...); group subtotals are computed from it. */
+  groupCode: string | null;
+  /** Optional package size in millilitres. */
+  sizeMl: number | null;
+  /** Packs (shrink packs) per case, for report rows counted in packs. */
+  packsPerCase: number;
 };
 
 export type FocusTotal = {
@@ -96,6 +102,9 @@ export async function loadLines(ctx: Ctx, opts: { includeInactive?: boolean } = 
     unit: r.unit,
     kind: r.kind,
     createdOn: todayIn(ctx.timeZone, r.createdAt),
+    groupCode: r.groupCode,
+    sizeMl: r.sizeMl,
+    packsPerCase: r.packsPerCase,
   }));
 }
 

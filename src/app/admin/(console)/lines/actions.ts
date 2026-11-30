@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { moveLine, saveLine, setLineActive, type LineInput } from "@/server/admin/lines";
+import { createStandardLines, moveLine, saveLine, setLineActive, type LineInput } from "@/server/admin/lines";
 import { requireRole } from "@/server/auth/guard";
 
 export type LineFormState = {
@@ -33,7 +33,12 @@ export async function saveLineAction(_prev: LineFormState, form: FormData): Prom
     kind: text(form, "kind"),
     sort: text(form, "sort"),
     active: text(form, "active"),
+    groupCode: text(form, "groupCode"),
+    sizeMl: text(form, "sizeMl"),
+    packsPerCase: text(form, "packsPerCase"),
   };
+  // The form always posts the three grouping fields; an empty size means "no size".
+  const whole = (v: string) => (/^\s*\d{1,6}\s*$/.test(v) ? Number(v.trim()) : Number.NaN);
   // saveLine checks every field; a unit, kind or order outside its list comes back as an error.
   const result = await saveLine(ctx, {
     id: values.id || undefined,
@@ -47,6 +52,9 @@ export async function saveLineAction(_prev: LineFormState, form: FormData): Prom
     // now (a deactivation or a move made since the form opened must not be undone by saving a name).
     sort: values.sort.trim() === "" ? undefined : Number(values.sort),
     active: values.active === "" ? undefined : values.active === "true",
+    groupCode: form.has("groupCode") ? values.groupCode : undefined,
+    sizeMl: !form.has("sizeMl") ? undefined : values.sizeMl.trim() === "" ? null : whole(values.sizeMl),
+    packsPerCase: !form.has("packsPerCase") || values.packsPerCase.trim() === "" ? undefined : whole(values.packsPerCase),
   });
   if (!result.ok) return { errors: result.errors, values };
   revalidatePath("/admin/lines");
@@ -67,4 +75,13 @@ export async function moveLineAction(_prev: LineRowState, form: FormData): Promi
   if (!result.ok) return { error: result.error };
   revalidatePath("/admin/lines");
   return {};
+}
+
+export type StandardLinesState = { created?: number; done?: boolean };
+
+export async function createStandardLinesAction(_prev: StandardLinesState): Promise<StandardLinesState> {
+  const ctx = await requireRole(["admin"]);
+  const { created } = await createStandardLines(ctx);
+  revalidatePath("/admin/lines");
+  return { created: created.length, done: true };
 }

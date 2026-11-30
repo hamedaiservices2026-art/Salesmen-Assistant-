@@ -8,7 +8,7 @@ import type { Ctx } from "@/server/ctx";
 import { Forbidden, type Role } from "@/server/auth/roles";
 import { getCommissionView } from "@/server/repos/commission";
 import { getMonthView } from "@/server/repos/month-view";
-import { listAllLines, moveLine, saveLine, setLineActive, type LineInput } from "./lines";
+import { createStandardLines, listAllLines, moveLine, saveLine, setLineActive, type LineInput } from "./lines";
 
 let db: Db;
 let seed: SeedResult;
@@ -358,5 +358,33 @@ describe("B2: editing a line does not touch its order or active flag", () => {
     if (!r.ok) throw new Error("setup");
     const rows = await listAllLines(admin());
     expect(rows[rows.length - 1]).toMatchObject({ lineId: r.id, active: true });
+  });
+});
+
+describe("line groups, sizes and the standard lines", () => {
+  it("saves group, size and packs per case, and keeps them when an edit leaves them out", async () => {
+    const r = await saveLine(admin(), { code: "k185", nameAr: "كينزا 185", nameEn: "", nameUr: "", unit: "cases", kind: "sales", groupCode: "Beverage", sizeMl: 185, packsPerCase: 4 });
+    expect(r.ok).toBe(true);
+    const id = (r as { id: string }).id;
+    await saveLine(admin(), { id, code: "k185", nameAr: "كينزا 185 مل", nameEn: "", nameUr: "", unit: "cases", kind: "sales" });
+    const line = (await listAllLines(admin())).find((l) => l.lineId === id)!;
+    expect([line.groupCode, line.sizeMl, line.packsPerCase, line.nameAr]).toEqual(["beverage", 185, 4, "كينزا 185 مل"]);
+    await saveLine(admin(), { id, code: "k185", nameAr: "x", nameEn: "", nameUr: "", unit: "cases", kind: "sales", groupCode: "", sizeMl: null });
+    const cleared = (await listAllLines(admin())).find((l) => l.lineId === id)!;
+    expect([cleared.groupCode, cleared.sizeMl, cleared.packsPerCase]).toEqual([null, null, 4]);
+  });
+  it("refuses a bad group code, size or packs per case", async () => {
+    const r = await saveLine(admin(), { code: "k1", nameAr: "x", nameEn: "", nameUr: "", unit: "cases", kind: "sales", groupCode: "a b", sizeMl: 0, packsPerCase: 101 });
+    expect(r).toEqual({ ok: false, errors: { groupCode: "invalid", sizeMl: "invalid", packsPerCase: "invalid" } });
+  });
+  it("creates the standard lines once (idempotent), admin only", async () => {
+    const first = await createStandardLines(admin());
+    expect(first.created.length).toBeGreaterThan(0);
+    const again = await createStandardLines(admin());
+    expect(again.created).toEqual([]);
+    const lines = await listAllLines(admin());
+    for (const size of [185, 250, 320]) expect(lines.some((l) => l.sizeMl === size && l.groupCode === "beverage" && l.packsPerCase === 5)).toBe(true);
+    expect(first.created).not.toContain("food"); // the demo already has a line coded food
+    await expect(createStandardLines(ahmed())).rejects.toBeInstanceOf(Forbidden);
   });
 });

@@ -30,3 +30,103 @@ export function lineName(l: { nameAr: string; nameEn: string; nameUr: string }, 
 export function isDailyLine(l: { kind: LineKind }): boolean {
   return l.kind !== "coverage";
 }
+
+// ---------------------------------------------------------------------------------------------
+// Groups and package sizes. A line may belong to a category (`group_code`: beverage, food, ...)
+// and name a package size in millilitres; a group's figure is always the sum of its lines,
+// computed, never stored.
+
+/** How a line is grouped and how its report rows are converted. */
+export type LineGrouping = { groupCode: string | null; sizeMl: number | null; packsPerCase: number };
+
+export const SIZE_ML_MAX = 5_000;
+export const PACKS_PER_CASE_MAX = 100;
+export const DEFAULT_PACKS_PER_CASE = 5;
+
+/** Same shape as a line code. */
+export function isGroupCode(code: string): boolean {
+  return isLineCode(code);
+}
+
+/** The built-in names of the groups this app knows; any other group shows its code. */
+export const GROUP_NAMES: Record<string, { ar: string; en: string; ur: string }> = {
+  beverage: { ar: "مشروبات", en: "Beverages", ur: "مشروبات" },
+  food: { ar: "أغذية", en: "Food", ur: "اشیائے خوردونوش" },
+};
+
+/** Words a rep may say or a report may print for a known group (normalised later by the reader). */
+export const GROUP_WORDS: Record<string, string[]> = {
+  beverage: ["مشروبات", "المشروبات", "مشروب", "مشروبات غازية", "beverages", "beverage", "drinks"],
+  food: ["أغذية", "الأغذية", "اغذية", "مواد غذائية", "food"],
+};
+
+export function groupName(code: string, locale: Locale): string {
+  const known = Object.hasOwn(GROUP_NAMES, code) ? GROUP_NAMES[code] : undefined;
+  if (!known) return code;
+  return locale === "en" ? known.en : locale === "ur" ? known.ur : known.ar;
+}
+
+/** The line's size label: `250 ml` (Western digits), or null when it has no size. */
+export function sizeLabel(sizeMl: number | null | undefined): string | null {
+  return typeof sizeMl === "number" && sizeMl > 0 ? `${sizeMl} ml` : null;
+}
+
+export type GroupTotal = { groupCode: string; unit: Unit; lineIds: string[]; total: number; target: number };
+
+/**
+ * The group subtotals of `lines` (in first-seen order): the sum of each group's lines' amounts and
+ * targets. A group whose lines are counted in different units has no subtotal (cases and money do
+ * not add up). Lines without a group are left out. Integer arithmetic only.
+ */
+export function groupTotals(
+  lines: readonly { lineId: string; unit: Unit; groupCode?: string | null }[],
+  amounts: ReadonlyMap<string, number> | Readonly<Record<string, number>>,
+  targets: ReadonlyMap<string, number> | Readonly<Record<string, number>> = new Map(),
+): GroupTotal[] {
+  const read = (m: ReadonlyMap<string, number> | Readonly<Record<string, number>>, k: string): number => {
+    const v = m instanceof Map ? m.get(k) : Object.hasOwn(m, k) ? (m as Record<string, number>)[k] : undefined;
+    return typeof v === "number" && Number.isSafeInteger(v) ? v : 0;
+  };
+  const out = new Map<string, GroupTotal & { mixed: boolean }>();
+  for (const l of lines) {
+    if (!l.groupCode) continue;
+    const g = out.get(l.groupCode) ?? { groupCode: l.groupCode, unit: l.unit, lineIds: [], total: 0, target: 0, mixed: false };
+    if (g.unit !== l.unit) g.mixed = true;
+    g.lineIds.push(l.lineId);
+    g.total += read(amounts, l.lineId);
+    g.target += read(targets, l.lineId);
+    out.set(l.groupCode, g);
+  }
+  return [...out.values()].filter((g) => !g.mixed && g.lineIds.length > 0).map(({ mixed: _mixed, ...g }) => g);
+}
+
+/** Exact cases from cartons and packs: whole cases, the packs left over, and the case count rounded half up (what a whole-case figure can hold). */
+export function casesFromPacks(totalPacks: number, packsPerCase: number): { whole: number; remainderPacks: number; rounded: number } {
+  const ppc = Number.isInteger(packsPerCase) && packsPerCase > 0 ? packsPerCase : DEFAULT_PACKS_PER_CASE;
+  const whole = Math.floor(totalPacks / ppc);
+  const remainderPacks = totalPacks - whole * ppc;
+  return { whole, remainderPacks, rounded: whole + (remainderPacks * 2 >= ppc ? 1 : 0) };
+}
+
+export type StandardLine = { code: string; nameAr: string; nameEn: string; nameUr: string; unit: Unit; kind: LineKind } & LineGrouping;
+
+/** The standard soft-drink and food lines a company can create in one click (and the pilot seeds). */
+export const STANDARD_LINES: StandardLine[] = [
+  { code: "can185", nameAr: "كينزا 185 مل", nameEn: "Kinza 185 ml", nameUr: "کنزا 185 ملی لیٹر", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 185, packsPerCase: 5 },
+  { code: "can250", nameAr: "كينزا 250 مل", nameEn: "Kinza 250 ml", nameUr: "کنزا 250 ملی لیٹر", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 250, packsPerCase: 5 },
+  { code: "can320", nameAr: "كينزا 320 مل", nameEn: "Kinza 320 ml", nameUr: "کنزا 320 ملی لیٹر", unit: "cases", kind: "sales", groupCode: "beverage", sizeMl: 320, packsPerCase: 5 },
+  { code: "food", nameAr: "أغذية", nameEn: "Food", nameUr: "اشیائے خوردونوش", unit: "cases", kind: "sales", groupCode: "food", sizeMl: null, packsPerCase: 5 },
+];
+
+/**
+ * Which standard lines a company still lacks: one is covered when a line with its code exists, or
+ * (sized) an active sales line of that size exists, or (food) any line of group food exists.
+ */
+export function missingStandardLines(existing: readonly { code: string; active: boolean; kind: LineKind; groupCode: string | null; sizeMl: number | null }[]): StandardLine[] {
+  return STANDARD_LINES.filter((std) => {
+    if (existing.some((l) => l.code === std.code)) return false;
+    if (std.sizeMl !== null && existing.some((l) => l.active && l.kind === "sales" && l.sizeMl === std.sizeMl)) return false;
+    if (std.sizeMl === null && existing.some((l) => l.groupCode === std.groupCode)) return false;
+    return true;
+  });
+}

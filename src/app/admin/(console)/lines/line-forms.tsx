@@ -4,15 +4,17 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { lineName, type LineKind } from "@/domain/lines";
+import { DEFAULT_PACKS_PER_CASE, groupName, lineName, sizeLabel, type LineKind } from "@/domain/lines";
 import type { Unit } from "@/domain/money";
 import type { Locale } from "@/i18n/config";
 import {
+  createStandardLinesAction,
   moveLineAction,
   saveLineAction,
   setLineActiveAction,
   type LineFormState,
   type LineRowState,
+  type StandardLinesState,
 } from "./actions";
 
 export type LineView = {
@@ -26,6 +28,9 @@ export type LineView = {
   sort: number;
   active: boolean;
   inUse: boolean;
+  groupCode: string | null;
+  sizeMl: number | null;
+  packsPerCase: number;
 };
 
 const KINDS = ["sales", "collection", "coverage"] as const satisfies readonly LineKind[];
@@ -46,6 +51,7 @@ const label = "mb-1.5 block text-sm font-medium text-ink-2";
 
 export function LineForm({ line }: { line: LineView | null }) {
   const t = useTranslations("admin.lines");
+  const locale = useLocale() as Locale;
   const [state, action, pending] = useActionState<LineFormState, FormData>(saveLineAction, {});
   const v = state.values ?? {};
   const initialKind = (v.kind ?? line?.kind ?? "sales") as LineKind;
@@ -69,6 +75,9 @@ export function LineForm({ line }: { line: LineView | null }) {
   });
   // A value the admin typed survives a refusal; otherwise the line's own, or empty for a new one.
   const val = (field: "code" | "nameAr" | "nameEn" | "nameUr") => v[field] ?? line?.[field] ?? "";
+  const groupVal = v.groupCode ?? line?.groupCode ?? "";
+  const sizeVal = v.sizeMl ?? (line?.sizeMl != null ? String(line.sizeMl) : "");
+  const packsVal = v.packsPerCase ?? String(line?.packsPerCase ?? DEFAULT_PACKS_PER_CASE);
 
   return (
     <form
@@ -150,6 +159,27 @@ export function LineForm({ line }: { line: LineView | null }) {
           {error("unit")}
         </label>
       </div>
+      <div className="grid grid-cols-3 items-start gap-4 max-[900px]:grid-cols-1">
+        <label className="block">
+          <span className={label}>{t("fields.group")}</span>
+          <input name="groupCode" list="line-groups" dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={32} defaultValue={groupVal} className={input} {...aria("groupCode")} />
+          <datalist id="line-groups">
+            <option value="beverage">{groupName("beverage", locale)}</option>
+            <option value="food">{groupName("food", locale)}</option>
+          </datalist>
+          {error("groupCode") ?? <span className="mt-1 block text-[13px] text-ink-2">{t("fields.groupHint")}</span>}
+        </label>
+        <label className="block">
+          <span className={label}>{t("fields.sizeMl")}</span>
+          <input name="sizeMl" inputMode="numeric" dir="ltr" autoComplete="off" maxLength={4} defaultValue={sizeVal} className={input} {...aria("sizeMl")} />
+          {error("sizeMl") ?? <span className="mt-1 block text-[13px] text-ink-2">{t("fields.sizeHint")}</span>}
+        </label>
+        <label className="block">
+          <span className={label}>{t("fields.packsPerCase")}</span>
+          <input name="packsPerCase" inputMode="numeric" dir="ltr" autoComplete="off" maxLength={3} defaultValue={packsVal} className={input} {...aria("packsPerCase")} />
+          {error("packsPerCase") ?? <span className="mt-1 block text-[13px] text-ink-2">{t("fields.packsHint")}</span>}
+        </label>
+      </div>
       {error("active")}
       {locked && (
         <p className="m-0 text-[13.5px] text-ink-2">{t("fields.lockedHint")}</p>
@@ -221,6 +251,7 @@ export function LineTable({ rows }: { rows: LineView[] }) {
               <th scope="col" className={th}>{t("cols.code")}</th>
               <th scope="col" className={th}>{t("cols.kind")}</th>
               <th scope="col" className={th}>{t("cols.unit")}</th>
+              <th scope="col" className={th}>{t("cols.group")}</th>
               <th scope="col" className={th}>{t("cols.status")}</th>
               <th scope="col" className={th}>
                 <span className="sr-only">{t("cols.actions")}</span>
@@ -238,6 +269,14 @@ export function LineTable({ rows }: { rows: LineView[] }) {
                 </td>
                 <td className="px-4 py-2.5">{t(`kinds.${l.kind}`)}</td>
                 <td className="px-4 py-2.5">{t(`units.${l.unit}`)}</td>
+                <td className="px-4 py-2.5">
+                  {l.groupCode ? <bdi>{groupName(l.groupCode, locale)}</bdi> : "—"}
+                  {sizeLabel(l.sizeMl) && (
+                    <span className="block text-[13px] text-ink-2" dir="ltr">
+                      <span className="block text-start">{sizeLabel(l.sizeMl)} · {t("packsShort", { n: l.packsPerCase })}</span>
+                    </span>
+                  )}
+                </td>
                 <td className="px-4 py-2.5">
                   <span
                     className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[13px] font-semibold ${
@@ -273,5 +312,26 @@ export function LineTable({ rows }: { rows: LineView[] }) {
         </table>
       </div>
     </div>
+  );
+}
+
+/** One click: the standard beverage (185, 250, 320 ml) and food lines the company lacks. Safe to press twice. */
+export function StandardLinesButton({ missing }: { missing: string[] }) {
+  const t = useTranslations("admin.lines");
+  const [state, action, pending] = useActionState<StandardLinesState>(createStandardLinesAction, {});
+  return (
+    <form action={action} className="flex flex-col gap-3 px-5 pb-5">
+      <p className="m-0 text-[14.5px] text-ink-2">{t("standard.body", { codes: missing.join(", ") })}</p>
+      {state.done && (
+        <p role="status" className="m-0 rounded-lg bg-brand-tint px-4 py-3 text-[14.5px] text-brand">
+          {t("standard.done", { count: state.created ?? 0 })}
+        </p>
+      )}
+      <div>
+        <button type="submit" disabled={pending} className={primaryButton}>
+          {t("standard.button")}
+        </button>
+      </div>
+    </form>
   );
 }

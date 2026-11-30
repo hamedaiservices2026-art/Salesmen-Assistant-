@@ -3,7 +3,8 @@ import { listAllLines } from "@/server/admin/lines";
 import { requireRole } from "@/server/auth/guard";
 import { Card } from "@/ui/admin/Card";
 import { PageHeader } from "@/ui/admin/PageHeader";
-import { LineForm, LineTable } from "./line-forms";
+import { missingStandardLines } from "@/domain/lines";
+import { LineForm, LineTable, StandardLinesButton } from "./line-forms";
 
 export default async function LinesPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const ctx = await requireRole(["admin"]);
@@ -17,6 +18,11 @@ export default async function LinesPage({ searchParams }: { searchParams: Promis
   return (
     <main className="flex flex-col gap-5">
       <PageHeader title={t("title")} subtitle={t("subtitle", { count: lines.length })} />
+      {missingStandardLines(lines).length > 0 && (
+        <Card title={t("standard.title")}>
+          <StandardLinesButton missing={missingStandardLines(lines).map((l) => l.code)} />
+        </Card>
+      )}
       <Card title={editing ? t("form.editTitle") : t("form.newTitle")}>
         <LineForm key={editing?.lineId ?? "new"} line={editing ?? null} />
       </Card>

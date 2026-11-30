@@ -116,6 +116,12 @@ export const targetLines = pgTable(
     kind: text("kind", { enum: ["sales", "collection", "coverage"] }).notNull(),
     sort: integer("sort").notNull().default(0),
     active: boolean("active").notNull().default(true),
+    /** Optional category the line belongs to (`beverage`, `food`, ...): group subtotals are the sum of its lines, never stored. */
+    groupCode: text("group_code"),
+    /** Optional package size in millilitres (185, 250, 320): a report row naming `<N>مل` goes to the active sales line of that size. */
+    sizeMl: integer("size_ml"),
+    /** How many packs (shrink packs) make one case of this line; a report's Pack rows are converted with it. */
+    packsPerCase: integer("packs_per_case").notNull().default(5),
     ...stamps(),
   },
   (t) => [uniqueIndex("target_lines_company_code").on(t.companyId, t.code)],

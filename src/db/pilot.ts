@@ -2,20 +2,22 @@ import { and, eq, ne } from "drizzle-orm";
 import type { Db } from "./client";
 import * as s from "./schema";
 import { validateComponents, type Component } from "@/domain/commission";
-import type { LineKind } from "@/domain/lines";
+import { STANDARD_LINES, type LineGrouping, type LineKind } from "@/domain/lines";
 import type { Unit } from "@/domain/money";
 import { loadSchemeRefs } from "@/server/admin/schemes";
 import type { Ctx } from "@/server/ctx";
 
-type PilotLine = { code: string; nameAr: string; nameEn: string; nameUr: string; unit: Unit; kind: LineKind };
+type PilotLine = { code: string; nameAr: string; nameEn: string; nameUr: string; unit: Unit; kind: LineKind } & Partial<LineGrouping>;
 
-/** The pilot company's six target lines, in display order (PRODUCT.md, "Pilot commission rules"). */
+/**
+ * The pilot company's target lines, in display order (PRODUCT.md, "Pilot commission rules"): the
+ * standard Kinza 185, 250 and 320 ml lines (group beverage, sized, 5 packs per case) and the Food
+ * line (group food, cases) from `STANDARD_LINES`, then the Kinza brand line and coverage.
+ */
 const PILOT_LINES: PilotLine[] = [
-  { code: "can185", nameAr: "علب 185 مل", nameEn: "185 ml cans", nameUr: "185 ملی لیٹر کین", unit: "cases", kind: "sales" },
-  { code: "can250", nameAr: "علب 250 مل", nameEn: "250 ml cans", nameUr: "250 ملی لیٹر کین", unit: "cases", kind: "sales" },
-  { code: "can320", nameAr: "علب 320 مل", nameEn: "320 ml cans", nameUr: "320 ملی لیٹر کین", unit: "cases", kind: "sales" },
+  ...STANDARD_LINES.filter((l) => l.sizeMl !== null),
   { code: "kinza", nameAr: "كينزا", nameEn: "Kinza", nameUr: "کنزا", unit: "cases", kind: "sales" },
-  { code: "food", nameAr: "أغذية", nameEn: "Food", nameUr: "اشیائے خوردونوش", unit: "value", kind: "sales" },
+  ...STANDARD_LINES.filter((l) => l.sizeMl === null),
   { code: "coverage", nameAr: "التغطية", nameEn: "Coverage", nameUr: "کوریج", unit: "outlets", kind: "coverage" },
 ];
 

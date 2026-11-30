@@ -3,7 +3,7 @@ import { and, asc, eq, max } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as s from "@/db/schema";
 import { referencedLineIds } from "@/domain/commission";
-import { isLineCode, lineShapeError, type LineKind } from "@/domain/lines";
+import { isGroupCode, isLineCode, lineShapeError, missingStandardLines, PACKS_PER_CASE_MAX, SIZE_ML_MAX, type LineKind } from "@/domain/lines";
 import type { Unit } from "@/domain/money";
 import { assertRole } from "@/server/auth/roles";
 import type { Ctx } from "@/server/ctx";
@@ -27,6 +27,12 @@ export type LineInput = {
   sort?: number;
   /** Create only: whether the line starts active. An update changes it only when given. */
   active?: boolean;
+  /** Optional category code (beverage, food, ...); null or "" for none. Omitted on an update: unchanged. */
+  groupCode?: string | null;
+  /** Optional package size in ml (1 to 5000); null for none. Omitted on an update: unchanged. */
+  sizeMl?: number | null;
+  /** Packs per case (1 to 100). Omitted: 5 on a create, unchanged on an update. */
+  packsPerCase?: number;
 };
 
 export type SaveLineResult = { ok: true; id: string } | { ok: false; errors: Record<string, string> };
@@ -108,6 +114,9 @@ export async function listAllLines(ctx: Ctx): Promise<LineRow[]> {
     sort: r.sort,
     active: r.active,
     inUse: used.has(r.id),
+    groupCode: r.groupCode,
+    sizeMl: r.sizeMl,
+    packsPerCase: r.packsPerCase,
   }));
 }
 
@@ -139,7 +148,16 @@ export async function saveLine(ctx: Ctx, input: LineInput, opts: LineOpts = {}):
   }
   if (input.sort !== undefined && (!Number.isInteger(input.sort) || input.sort < 0 || input.sort > SORT_MAX)) errors.sort = "invalid";
   if (input.active !== undefined && typeof input.active !== "boolean") errors.active = "invalid";
+  const groupCode = input.groupCode === undefined ? undefined : input.groupCode === null ? null : String(input.groupCode).trim().toLowerCase() || null;
+  if (groupCode !== undefined && groupCode !== null && !isGroupCode(groupCode)) errors.groupCode = "invalid";
+  if (input.sizeMl !== undefined && input.sizeMl !== null && (!Number.isInteger(input.sizeMl) || input.sizeMl < 1 || input.sizeMl > SIZE_ML_MAX)) errors.sizeMl = "invalid";
+  if (input.packsPerCase !== undefined && (!Number.isInteger(input.packsPerCase) || input.packsPerCase < 1 || input.packsPerCase > PACKS_PER_CASE_MAX)) errors.packsPerCase = "invalid";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
+  const grouping = {
+    ...(groupCode !== undefined ? { groupCode } : {}),
+    ...(input.sizeMl !== undefined ? { sizeMl: input.sizeMl } : {}),
+    ...(input.packsPerCase !== undefined ? { packsPerCase: input.packsPerCase } : {}),
+  };
 
   try {
     return await ctx.db.transaction(async (tx) => {
@@ -172,6 +190,7 @@ export async function saveLine(ctx: Ctx, input: LineInput, opts: LineOpts = {}):
           kind: input.kind,
           sort: input.sort ?? (top?.top ?? 0) + 1,
           active: input.active ?? true,
+          ...grouping,
         });
         return { ok: true as const, id };
       }
@@ -208,6 +227,7 @@ export async function saveLine(ctx: Ctx, input: LineInput, opts: LineOpts = {}):
           kind: input.kind,
           sort: input.sort ?? line.sort,
           active: input.active ?? line.active,
+          ...grouping,
           updatedAt: new Date(),
         })
         .where(and(eq(s.targetLines.id, line.id), eq(s.targetLines.companyId, ctx.companyId)));
@@ -280,4 +300,22 @@ export async function moveLine(ctx: Ctx, id: string, direction: "up" | "down"): 
     }
     return { ok: true as const };
   });
+}
+
+/**
+ * Creates the standard beverage (185, 250, 320 ml) and food lines the company does not have yet
+ * (`missingStandardLines`); safe to press twice. Returns the codes created.
+ */
+export async function createStandardLines(ctx: Ctx): Promise<{ created: string[] }> {
+  assertRole(ctx, ["admin"]);
+  const existing = await ctx.db
+    .select({ code: s.targetLines.code, active: s.targetLines.active, kind: s.targetLines.kind, groupCode: s.targetLines.groupCode, sizeMl: s.targetLines.sizeMl })
+    .from(s.targetLines)
+    .where(eq(s.targetLines.companyId, ctx.companyId));
+  const created: string[] = [];
+  for (const std of missingStandardLines(existing)) {
+    const r = await saveLine(ctx, { ...std });
+    if (r.ok) created.push(std.code);
+  }
+  return { created };
 }
