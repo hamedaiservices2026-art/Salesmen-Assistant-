@@ -86,7 +86,8 @@
     "notificationsUnread": "Notifications, {count, plural, one {# new} other {# new}}",
     "groupsLabel": "Categories",
     "groupToday": "Today {amount} {unit}",
-    "groupMonth": "Month {achieved} of {target} ({pct})"
+    "groupMonth": "Month {achieved} of {target} ({pct})",
+    "targetsCarried": "Targets carried from {month} until this month's are entered"
   },
   "assistant": {
     "title": "Assistant",
@@ -196,7 +197,7 @@
     "methodVoice": "Say it",
     "methodType": "Type it",
     "linesTitle": "Today's sales",
-    "moneyTitle": "Money",
+    "moneyTitle": "Money (optional)",
     "focusTitle": "Focus items (optional)",
     "cashSales": "Cash sales",
     "creditSales": "Credit sales",
@@ -295,7 +296,8 @@
       "cutEnded": "The recording was stopped by the device, so the last number may be incomplete. Check it.",
       "dateOk": "The date is right",
       "dateNeedsOk": "Check the report's date before confirming",
-      "readingOf": "Reading photo {at} of {of}…"
+      "readingOf": "Reading photo {at} of {of}…",
+      "notInReport": "Not on the report. Type 0 if nothing was sold, or the figure"
     },
     "voice": {
       "start": "Tap and start talking",
@@ -360,7 +362,24 @@
     "groupTotal": "{group} total: {amount} {unit}",
     "photoHint": "You can choose up to 6 photos of the sales screen (the last row of one photo may repeat in the next).",
     "groupCheck": "You said {group} total {stated}, but the sizes add up to {parts}. The sizes were kept: check them.",
-    "groupCheckUnsplit": "You said {group} total {stated} without the sizes. Enter each size in its field."
+    "groupCheckUnsplit": "You said {group} total {stated} without the sizes. Enter each size in its field.",
+    "linesHint": "Fill every line, even 0. The Kinza total adds up the sizes by itself.",
+    "moneyHint": "You can close with sales only and add the money later on the same day.",
+    "moneyNotEntered": "Money not entered. You can add it later.",
+    "focusHint": "Quantities of the items the admin asked you to push. Separate from today's sales above and not added to them.",
+    "focusItemLabel": "Focus · {name}",
+    "derivedTotalNote": "Sum of the {group} sizes, added up for you",
+    "tray": {
+      "label": "Report photos",
+      "camera": "Take photo",
+      "cameraAgain": "Take another photo",
+      "gallery": "Choose from gallery",
+      "empty": "Photograph the top of the report, scroll and photograph the rest (up to {max}), then analyse them all at once.",
+      "count": "{n} of {max} photos",
+      "thumb": "Photo {n}",
+      "remove": "Remove photo {n}",
+      "analyse": "Analyse all ({n})"
+    }
   },
   "commission": {
     "title": "Commission",
@@ -426,7 +445,9 @@
     "adminNote": "Admin recorded {amount}",
     "repNote": "You typed {amount}",
     "tooLarge": "Too large to calculate",
-    "photosLabel": "Return photos"
+    "photosLabel": "Return photos",
+    "moneyNotEntered": "Money not entered",
+    "addMoney": "Add it"
   },
   "settings": {
     "title": "Settings",
@@ -580,7 +601,8 @@
         "clean": "no errors",
         "errors": "{count, plural, =1 {1 error} other {# errors}}",
         "notApplied": "not applied"
-      }
+      },
+      "moneyMissing": "{count, plural, one {# day without money} other {# days without money}}"
     },
     "companies": {
       "title": "Companies",
@@ -752,7 +774,10 @@
         "sizeMl": "Size (ml)",
         "sizeHint": "Optional: 185, 250 or 320. Report rows with this size go to this line.",
         "packsPerCase": "Packs per case",
-        "packsHint": "Only for a line also sold in packs (250 ml: 5). Leave empty for other sizes and food: their Pack rows are not converted."
+        "packsHint": "Only for a line also sold in packs (250 ml: 5). Leave empty for other sizes and food: their Pack rows are not converted.",
+        "sumOfGroup": "Total of a category",
+        "sumOfGroupNone": "No (an ordinary line)",
+        "sumOfGroupHint": "For a line whose figure is the sum of the category's sizes (Kinza = 185 + 250 + 320). The rep never types it; the sum is stored."
       },
       "kinds": {
         "sales": "Sales",
@@ -796,7 +821,8 @@
         "not_found": "This line was not found",
         "row_not_found": "This line was not found",
         "in_scheme": "This line is part of a published commission scheme. Edit the scheme first",
-        "row_in_scheme": "This line is part of a published commission scheme. Edit the scheme first"
+        "row_in_scheme": "This line is part of a published commission scheme. Edit the scheme first",
+        "total_needs_sales": "A category total must be a sales line"
       },
       "packsShort": "{n} packs/case",
       "standard": {
@@ -804,7 +830,8 @@
         "body": "Creates the Kinza 185, 250 and 320 ml lines (beverage category, in cases; only 250 ml is also sold in packs, 5 per case) and the Food line, only those missing: {codes}. You can edit them afterwards.",
         "button": "Create the standard lines",
         "done": "{count, plural, =0 {Nothing to create.} one {# line created.} other {# lines created.}}"
-      }
+      },
+      "sumOfGroupShort": "Total of {group}"
     },
     "focus": {
       "title": "Focus items",
@@ -831,7 +858,9 @@
         "target": "Target ({unit})",
         "startsOn": "From",
         "endsOn": "To",
-        "reps": "Reps who carry it"
+        "reps": "Reps who carry it",
+        "showOnClose": "Show on the rep's close screen",
+        "showOnCloseHint": "Off by default. While off, the rep does not see it on the close screen; the item and its figures stay as they are."
       },
       "units": {
         "cases": "Cases",
@@ -860,7 +889,9 @@
         "not_found": "One of the chosen reps or this item was not found",
         "in_scheme": "A published incentive names this item, so this cannot change",
         "in_use": "Sales were already recorded for this item, so its unit cannot change"
-      }
+      },
+      "onClose": "On the close screen",
+      "offClose": "Not on the close screen"
     },
     "targets": {
       "title": "Monthly targets",
@@ -909,7 +940,8 @@
         "title": "Category targets · {month}",
         "aside": "The sum of each category's line targets, computed",
         "rep": "Rep"
-      }
+      },
+      "carried": "{month} targets are not entered yet, so reps use the {from} targets. The cells are filled with them; edit and save to record the {month} targets."
     },
     "schemes": {
       "title": "Commission plan",
@@ -1102,7 +1134,8 @@
         "stale": "Someone else changed this month's commission. Reload to see the latest, then make your change again",
         "not_found": "This rep was not found",
         "no_draft": "There is no saved draft to publish"
-      }
+      },
+      "carried": "This month has no published commission scheme, so the {from} scheme is in force until you publish one for {month}. The editor starts from it."
     },
     "coverage": {
       "title": "Coverage",

@@ -112,9 +112,41 @@ describe("parseCloseForm", () => {
     expect(parseCloseForm(f, lines, focus)).toEqual({ ok: false, errors: { "ret.0.quantity": "required" } });
   });
 
-  it("empty cash sales is required", () => {
-    const r = parseCloseForm(data({ ...good, cashSales: "" }), lines, focus);
-    expect(r).toEqual({ ok: false, errors: { cashSales: "required" } });
+  it("a close with sales only: blank money is allowed, stored as 0 and marked not entered", () => {
+    const kinded = lines.map((l) => (l.lineId === "coll" ? { ...l, kind: "collection" as const } : l));
+    const r = parseCloseForm(data({ ...good, cashSales: "", "line.coll": "" }), kinded, focus);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.form).toMatchObject({ cashSales: 0, creditSales: 0, collections: 0, expenses: 0, moneyEntered: false });
+      expect(r.form.lines).toEqual({ bev: 130, food: 825050 });
+    }
+  });
+
+  it("any money figure typed (even 0, even only a collection line) marks the money as entered", () => {
+    const kinded = lines.map((l) => (l.lineId === "coll" ? { ...l, kind: "collection" as const } : l));
+    for (const extra of [{ cashSales: "0" }, { expenses: "5" }, { creditSales: "1" }, { "line.coll": "10" }] as Record<string, string>[]) {
+      const r = parseCloseForm(data({ ...good, cashSales: "", "line.coll": "", ...extra }), kinded, focus);
+      expect(r.ok && r.form.moneyEntered).toBe(true);
+    }
+    const standalone = parseCloseForm(data({ ...good, cashSales: "", collections: "3" }), lines.filter((l) => l.lineId !== "coll"), focus);
+    expect(standalone.ok && standalone.form.moneyEntered).toBe(true);
+  });
+
+  it("money still entered is still checked: an unreadable cash figure is invalid", () => {
+    expect(parseCloseForm(data({ ...good, cashSales: "1.234" }), lines, focus)).toEqual({ ok: false, errors: { cashSales: "invalid" } });
+  });
+
+  it("a derived total line (the Kinza total) is never read from the form: it is not required and a posted value is ignored", () => {
+    const withTotal = [...lines, { lineId: "kinza", unit: "cases" as const, derived: true }];
+    const r = parseCloseForm(data({ ...good, "line.kinza": "999" }), withTotal, focus);
+    expect(r.ok && r.form.lines).toEqual({ bev: 130, food: 825050, coll: 1900000 });
+    expect(parseCloseForm(data(good), withTotal, focus).ok).toBe(true);
+  });
+
+  it("food (a sales line) stays required: blank is refused, an explicit 0 is accepted", () => {
+    expect(parseCloseForm(data({ ...good, "line.food": "" }), lines, focus)).toEqual({ ok: false, errors: { "line.food": "required" } });
+    const zero = parseCloseForm(data({ ...good, "line.food": "0", cashSales: "" }), lines, focus);
+    expect(zero.ok && zero.form.lines.food).toBe(0);
   });
 
   it("an invalid focus field is invalid", () => {
@@ -154,14 +186,15 @@ describe("parseCloseForm", () => {
     expect(typed.ok && typed.form.collections).toBe(25050);
   });
 
-  it("a draft close's form (admin lines filled, money blank) is refused until cash sales is entered", () => {
+  it("a draft close's form (admin lines filled, money blank) can be confirmed with sales only", () => {
     const fd = new FormData();
     fd.set("date", "2026-11-14");
     fd.set("line.bev", "40");
     const r = parseCloseForm(fd, [{ lineId: "bev", unit: "cases" }], []);
-    expect(r).toEqual({ ok: false, errors: { cashSales: "required" } });
+    expect(r.ok && r.form.moneyEntered).toBe(false);
     fd.set("cashSales", "0");
-    expect(parseCloseForm(fd, [{ lineId: "bev", unit: "cases" }], []).ok).toBe(true);
+    const typed = parseCloseForm(fd, [{ lineId: "bev", unit: "cases" }], []);
+    expect(typed.ok && typed.form.moneyEntered).toBe(true);
   });
 
   it("an empty optional line is left out, not required and not 0", () => {

@@ -235,3 +235,18 @@ describe("rep views", () => {
     expect(view.focus.find((f) => f.id === "mango")).toMatchObject({ nameEn: "Mango juice", nameUr: null });
   });
 });
+
+describe("show on the rep's close screen", () => {
+  it("is off for a new item unless the admin turns it on, and an edit without the switch keeps it", async () => {
+    const r = await saveFocusItem(admin(), input());
+    if (!r.ok) throw new Error("setup");
+    const row = async () => (await listFocusItems(admin(), NOV)).find((i) => i.id === r.id)!;
+    expect((await row()).showOnClose).toBe(false);
+    expect((await saveFocusItem(admin(), { ...input(), id: r.id, showOnClose: true })).ok).toBe(true);
+    expect((await row()).showOnClose).toBe(true);
+    expect((await saveFocusItem(admin(), { ...input(), id: r.id })).ok).toBe(true);
+    expect((await row()).showOnClose).toBe(true);
+    expect((await saveFocusItem(admin(), { ...input(), id: r.id, showOnClose: false })).ok).toBe(true);
+    expect((await row()).showOnClose).toBe(false);
+  });
+});

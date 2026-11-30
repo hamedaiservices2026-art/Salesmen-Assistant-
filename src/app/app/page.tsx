@@ -226,6 +226,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <LineTabs lines={tabs} selectedId={line.lineId} label={t("tabsLabel")} />
       </AppHeader>
       <main className="flex flex-1 flex-col gap-4 px-5 pb-4 pt-[18px]">
+        {view.targetsFrom && (
+          <p role="note" className="m-0 text-[13px] text-ink-2">
+            {t("targetsCarried", { month: fmt({ month: "long" }).format(new Date(Date.UTC(view.targetsFrom.year, view.targetsFrom.month - 1, 1))) })}
+          </p>
+        )}
         <section aria-label={t("lineLabel", { line: lineName(line) })} className="flex flex-col gap-1.5">
           <div className="flex items-baseline gap-2.5">
             <span className="text-[46px] font-extrabold leading-none tracking-[-0.02em]">{amt(line.achieved)}</span>

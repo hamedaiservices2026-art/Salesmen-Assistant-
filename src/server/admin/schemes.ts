@@ -18,7 +18,7 @@ import { assertRole } from "@/server/auth/roles";
 import type { Ctx } from "@/server/ctx";
 import { isUniqueViolation } from "@/server/db-errors";
 import { commissionViewWith } from "@/server/repos/commission";
-import { monthBounds } from "@/server/repos/month-data";
+import { loadSchemeInForce, monthBounds } from "@/server/repos/month-data";
 import { repCtx } from "./rep-ctx";
 import { updateDraftRow } from "./schemes-internal";
 
@@ -39,6 +39,12 @@ export type SchemeEditor = {
   history: { version: number; at: Date; byName: string | null }[];
   /** What is wrong with the published components today (for example a line deactivated since). */
   issuesInPublished: SchemeIssue[];
+  /**
+   * The month has no published scheme of its own and an earlier month's is in force (carried
+   * forward): that month and its components (minus its own month's bonuses), so the editor can start
+   * from them. Null when the month has its own published scheme or nothing is carried.
+   */
+  carried: { year: number; month: number; components: Component[] } | null;
 };
 
 export type Stale = { ok: false; error: "stale" };
@@ -148,6 +154,7 @@ export async function getSchemeEditor(ctx: Ctx, input: Period): Promise<SchemeEd
   ]);
   const published = row?.published ? row.components : null;
   const check = published ? validateComponents(published, refs) : null;
+  const inForce = published ? null : await loadSchemeInForce(ctx, period.year, period.month);
   return {
     ok: true,
     schemeId: row?.id ?? null,
@@ -159,6 +166,7 @@ export async function getSchemeEditor(ctx: Ctx, input: Period): Promise<SchemeEd
     reps,
     history,
     issuesInPublished: check && !check.ok ? check.issues : [],
+    carried: inForce ? { year: inForce.from.year, month: inForce.from.month, components: inForce.components } : null,
   };
 }
 

@@ -53,16 +53,19 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
     unitText: unitLabel(tAll, l.unit, prefs.currency),
   }));
   const unitOf = new Map(grid.lines.map((l) => [l.lineId, l.unit]));
+  // A cell without the month's own target starts from the carried one, so saving the grid creates
+  // the month's rows (until then the reps' screens use the carried figures anyway).
+  const shown = { ...grid.carried, ...grid.amounts };
   const cells = Object.fromEntries(
     // A stored 0 (from before zero meant "no target") shows as an empty cell, never "0".
-    Object.entries(grid.amounts).filter(([, amount]) => amount > 0).map(([key, amount]) => {
+    Object.entries(shown).filter(([, amount]) => amount > 0).map(([key, amount]) => {
       const lineId = key.slice(key.indexOf("|") + 1);
       return [key, formatAmount(amount, unitOf.get(lineId) ?? "cases")];
     }),
   );
   // Category targets per rep: the sum of each category's line targets (computed, never stored).
   const groupRows = grid.reps.map((r) => {
-    const amounts = new Map(grid.lines.map((l) => [l.lineId, grid.amounts[`${r.id}|${l.lineId}`] ?? 0]));
+    const amounts = new Map(grid.lines.map((l) => [l.lineId, shown[`${r.id}|${l.lineId}`] ?? 0]));
     return { rep: r, groups: groupTotals(grid.lines, amounts) };
   });
   const groupCols = groupRows[0]?.groups.map((g) => ({ code: g.groupCode, unit: g.unit })) ?? [];
@@ -100,6 +103,11 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
         aside={t("gridAside", { reps: grid.reps.length, lines: grid.lines.length })}
         className="overflow-hidden"
       >
+        {grid.carriedFrom && (
+          <p role="note" className="m-0 mx-5 mb-4 rounded-xl bg-canvas px-4 py-3 text-[14px] text-ink-2">
+            {t("carried", { from: monthName(grid.carriedFrom), month: monthName(period) })}
+          </p>
+        )}
         {grid.reps.length === 0 || grid.lines.length === 0 ? (
           <p className="m-0 px-5 pb-5 text-[14.5px] text-ink-2">{t("emptyGrid")}</p>
         ) : (

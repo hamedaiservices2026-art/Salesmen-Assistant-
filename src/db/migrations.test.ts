@@ -183,3 +183,37 @@ describe("migration 0020 line groups", () => {
     ]);
   });
 });
+
+describe("migration 0021 close simplify", () => {
+  it("marks the Kinza line as the beverage total, keeps old closes' money as entered (drafts not), and hides focus items from the close", async () => {
+    const db = await createTestDbAt("0020_line_groups");
+    await db.execute(sql`insert into companies (id, name, selling_weekdays) values ('c1', 'Co', '{6,0,1,2,3,4}')`);
+    await db.execute(sql`insert into users (id, company_id, role, name, login) values ('u1', 'c1', 'rep', 'Rep', 'r')`);
+    await db.execute(
+      sql`insert into target_lines (id, company_id, code, name_ar, name_en, name_ur, unit, kind) values
+          ('c1-kinza', 'c1', 'kinza', 'كينزا', 'Kinza', 'Kinza', 'cases', 'sales'),
+          ('c1-food', 'c1', 'food', 'أغذية', 'Food', 'Food', 'value', 'sales')`,
+    );
+    await db.execute(
+      sql`insert into daily_closes (id, company_id, user_id, date, status, cash_sales) values
+          ('d1', 'c1', 'u1', '2026-11-01', 'confirmed', 500),
+          ('d2', 'c1', 'u1', '2026-11-02', 'draft', 0)`,
+    );
+    await db.execute(
+      sql`insert into focus_items (id, company_id, name, unit, target, starts_on, ends_on) values ('f1', 'c1', '185', 'cases', 10, '2026-11-01', '2026-11-30')`,
+    );
+    await migrateRest(db);
+    const lines = (await db.execute(sql`select code, sum_of_group from target_lines order by code`)) as unknown as { rows: { code: string; sum_of_group: string | null }[] };
+    expect(lines.rows).toEqual([
+      { code: "food", sum_of_group: null },
+      { code: "kinza", sum_of_group: "beverage" },
+    ]);
+    const closes = (await db.execute(sql`select id, money_entered from daily_closes order by id`)) as unknown as { rows: { id: string; money_entered: boolean }[] };
+    expect(closes.rows).toEqual([
+      { id: "d1", money_entered: true },
+      { id: "d2", money_entered: false },
+    ]);
+    const focus = (await db.execute(sql`select show_on_close from focus_items`)) as unknown as { rows: { show_on_close: boolean }[] };
+    expect(focus.rows).toEqual([{ show_on_close: false }]);
+  });
+});

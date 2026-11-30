@@ -1,4 +1,4 @@
-import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as s from "@/db/schema";
 import { dayCounts, type ISODate } from "@/domain/calendar";
@@ -107,7 +107,8 @@ export async function getOverview(ctx: Ctx, opts: { year: number; month: number;
                 ctx.db
                   .select({ id: s.targets.userId })
                   .from(s.targets)
-                  .where(and(eq(s.targets.companyId, ctx.companyId), eq(s.targets.year, year), eq(s.targets.month, month))),
+                  // A target of the month, or carried into it from an earlier month.
+                  .where(and(eq(s.targets.companyId, ctx.companyId), lte(sql`${s.targets.year} * 100 + ${s.targets.month}`, year * 100 + month))),
               ),
             ),
           ),
@@ -119,7 +120,24 @@ export async function getOverview(ctx: Ctx, opts: { year: number; month: number;
   const todaySelling = cal.selling.includes(today);
 
   const lastClose = new Map<string, ISODate>();
+  const moneyMissing = new Map<string, number>();
   if (repRows.length > 0) {
+    // Closes of the month confirmed with sales only (the money not entered yet): shown as a note.
+    const noMoney = await ctx.db
+      .select({ userId: s.dailyCloses.userId, n: sql<string>`count(*)`.mapWith(Number) })
+      .from(s.dailyCloses)
+      .where(
+        and(
+          eq(s.dailyCloses.companyId, ctx.companyId),
+          eq(s.dailyCloses.status, "confirmed"),
+          eq(s.dailyCloses.moneyEntered, false),
+          gte(s.dailyCloses.date, cal.start),
+          lte(s.dailyCloses.date, cal.end),
+          inArray(s.dailyCloses.userId, repRows.map((r) => r.id)),
+        ),
+      )
+      .groupBy(s.dailyCloses.userId);
+    for (const r of noMoney) moneyMissing.set(r.userId, r.n);
     // Confirmed closes only: an upload-created draft leaves the day open.
     const last = await ctx.db
       .select({ userId: s.dailyCloses.userId, date: sql<string>`max(${s.dailyCloses.date})` })
@@ -158,6 +176,7 @@ export async function getOverview(ctx: Ctx, opts: { year: number; month: number;
         lines: standingLines(d.view),
         lastClose: lastClose.get(d.r.id) ?? null,
         closedToday: d.view.hasClosedToday,
+        moneyMissing: moneyMissing.get(d.r.id) ?? 0,
       });
       inputs.set(d.r.id, inputOf(d.view));
       for (const f of d.view.focus) focusUnit.set(f.id, f.unit);

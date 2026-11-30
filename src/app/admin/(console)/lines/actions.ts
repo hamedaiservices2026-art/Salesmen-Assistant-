@@ -36,6 +36,7 @@ export async function saveLineAction(_prev: LineFormState, form: FormData): Prom
     groupCode: text(form, "groupCode"),
     sizeMl: text(form, "sizeMl"),
     packsPerCase: text(form, "packsPerCase"),
+    sumOfGroup: text(form, "sumOfGroup"),
   };
   // The form always posts the three grouping fields; an empty size means "no size".
   const whole = (v: string) => (/^\s*\d{1,6}\s*$/.test(v) ? Number(v.trim()) : Number.NaN);
@@ -56,6 +57,8 @@ export async function saveLineAction(_prev: LineFormState, form: FormData): Prom
     sizeMl: !form.has("sizeMl") ? undefined : values.sizeMl.trim() === "" ? null : whole(values.sizeMl),
     // Empty means "not sold in packs".
     packsPerCase: !form.has("packsPerCase") ? undefined : values.packsPerCase.trim() === "" ? null : whole(values.packsPerCase),
+    // Empty means "an ordinary line" (not the total of a category).
+    sumOfGroup: form.has("sumOfGroup") ? values.sumOfGroup : undefined,
   });
   if (!result.ok) return { errors: result.errors, values };
   revalidatePath("/admin/lines");

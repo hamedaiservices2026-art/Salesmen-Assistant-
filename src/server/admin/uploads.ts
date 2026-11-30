@@ -18,6 +18,7 @@ import { readSheet, type ReadError, type SheetKind } from "@/server/import/xlsx"
 import { currentDay } from "@/server/today";
 import { normalizeText } from "@/domain/import/text";
 import { applyTargets } from "./targets";
+import { syncDerivedTotals } from "@/server/repos/closes";
 
 /** The largest file the upload action reads; readSheet keeps its own, larger guard as defence in depth. */
 export const UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
@@ -316,7 +317,7 @@ async function applyDailyOps(ctx: Ctx, tx: Db, ops: DailyOp[], lookup: ImportLoo
     const { userId, date } = group[0]!;
     const inserted = await tx
       .insert(s.dailyCloses)
-      .values({ id: randomUUID(), companyId, userId, date, source: "excel", status: "draft" })
+      .values({ id: randomUUID(), companyId, userId, date, source: "excel", status: "draft", moneyEntered: false })
       .onConflictDoNothing({ target: [s.dailyCloses.userId, s.dailyCloses.date] })
       .returning({ id: s.dailyCloses.id });
     let closeId = inserted[0]?.id;
@@ -383,6 +384,8 @@ async function applyDailyOps(ctx: Ctx, tx: Db, ops: DailyOp[], lookup: ImportLoo
         .set({ collections: sum?.total ?? 0 })
         .where(and(eq(s.dailyCloses.id, closeId), eq(s.dailyCloses.companyId, companyId)));
     }
+    // A size the upload set changes the Kinza total too (a total the upload set itself is kept).
+    await syncDerivedTotals(tx, companyId, closeId);
   }
 }
 

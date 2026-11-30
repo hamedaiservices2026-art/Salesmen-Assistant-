@@ -135,10 +135,16 @@ export default async function SchemesPage({ searchParams }: { searchParams: Prom
           </ul>
         </div>
       )}
+      {editor.carried && (
+        <p role="note" className="m-0 rounded-[14px] border border-line bg-white px-5 py-3.5 text-[14px] text-ink-2">
+          {t("carried", { from: monthName({ year: editor.carried.year, month: editor.carried.month }), month: monthName(period) })}
+        </p>
+      )}
       <SchemeEditor
         key={`${ymText}`}
         ym={ymText}
-        initial={editor.draft ?? editor.published ?? []}
+        // A month without its own scheme starts from the one carried into it (saved as this month's draft).
+        initial={editor.draft ?? editor.published ?? editor.carried?.components ?? []}
         hasDraft={editor.draft !== null}
         version={editor.version}
         draftRev={editor.draftRev}

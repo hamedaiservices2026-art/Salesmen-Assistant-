@@ -122,6 +122,12 @@ export const targetLines = pgTable(
     sizeMl: integer("size_ml"),
     /** How many packs (shrink packs) make one case of this line (the 250 ml line: 5); null when the line is never sold in packs, so a report's Pack row is not converted for it. */
     packsPerCase: integer("packs_per_case"),
+    /**
+     * This line's figure is the sum of the named group's lines (the Kinza total = 185 + 250 + 320 ml):
+     * while that group has active lines in the same unit, the rep never types it and every save
+     * stores the sum; with no such lines it is an ordinary input. Null for an ordinary line.
+     */
+    sumOfGroup: text("sum_of_group"),
     ...stamps(),
   },
   (t) => [uniqueIndex("target_lines_company_code").on(t.companyId, t.code)],
@@ -200,6 +206,12 @@ export const dailyCloses = pgTable(
     loaded: amount("loaded").notNull().default(0),
     sold: amount("sold").notNull().default(0),
     returned: amount("returned").notNull().default(0),
+    /**
+     * Whether the rep entered any money figure (cash, credit, collections, expenses) on this close.
+     * False: a close with sales only; the money columns then hold 0 meaning "not entered", and the
+     * screens say so instead of showing a cash figure.
+     */
+    moneyEntered: boolean("money_entered").notNull().default(true),
     note: text("note"),
     ...stamps(),
   },
@@ -240,6 +252,8 @@ export const focusItems = pgTable("focus_items", {
   target: amount("target").notNull(),
   startsOn: date("starts_on", { mode: "string" }).notNull(),
   endsOn: date("ends_on", { mode: "string" }).notNull(),
+  /** Whether the item is asked on the rep's close screen; off until the admin turns it on. */
+  showOnClose: boolean("show_on_close").notNull().default(false),
   ...stamps(),
 });
 

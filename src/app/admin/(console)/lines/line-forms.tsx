@@ -31,6 +31,7 @@ export type LineView = {
   groupCode: string | null;
   sizeMl: number | null;
   packsPerCase: number | null;
+  sumOfGroup: string | null;
 };
 
 const KINDS = ["sales", "collection", "coverage"] as const satisfies readonly LineKind[];
@@ -79,6 +80,7 @@ export function LineForm({ line }: { line: LineView | null }) {
   const sizeVal = v.sizeMl ?? (line?.sizeMl != null ? String(line.sizeMl) : "");
   // Empty: the line is never sold in packs (only 250 ml is: 5 per case).
   const packsVal = v.packsPerCase ?? (line?.packsPerCase != null ? String(line.packsPerCase) : "");
+  const sumVal = v.sumOfGroup ?? line?.sumOfGroup ?? "";
 
   return (
     <form
@@ -181,6 +183,16 @@ export function LineForm({ line }: { line: LineView | null }) {
           {error("packsPerCase") ?? <span className="mt-1 block text-[13px] text-ink-2">{t("fields.packsHint")}</span>}
         </label>
       </div>
+      <label className="block max-w-[420px]">
+        <span className={label}>{t("fields.sumOfGroup")}</span>
+        <select name="sumOfGroup" defaultValue={sumVal} className={input} {...aria("sumOfGroup")}>
+          <option value="">{t("fields.sumOfGroupNone")}</option>
+          <option value="beverage">{groupName("beverage", locale)}</option>
+          <option value="food">{groupName("food", locale)}</option>
+          {sumVal !== "" && sumVal !== "beverage" && sumVal !== "food" && <option value={sumVal}>{sumVal}</option>}
+        </select>
+        {error("sumOfGroup") ?? <span className="mt-1 block text-[13px] text-ink-2">{t("fields.sumOfGroupHint")}</span>}
+      </label>
       {error("active")}
       {locked && (
         <p className="m-0 text-[13.5px] text-ink-2">{t("fields.lockedHint")}</p>
@@ -271,7 +283,7 @@ export function LineTable({ rows }: { rows: LineView[] }) {
                 <td className="px-4 py-2.5">{t(`kinds.${l.kind}`)}</td>
                 <td className="px-4 py-2.5">{t(`units.${l.unit}`)}</td>
                 <td className="px-4 py-2.5">
-                  {l.groupCode ? <bdi>{groupName(l.groupCode, locale)}</bdi> : "—"}
+                  {l.sumOfGroup ? <bdi>{t("sumOfGroupShort", { group: groupName(l.sumOfGroup, locale) })}</bdi> : l.groupCode ? <bdi>{groupName(l.groupCode, locale)}</bdi> : "—"}
                   {sizeLabel(l.sizeMl) && (
                     <span className="block text-[13px] text-ink-2" dir="ltr">
                       <span className="block text-start">

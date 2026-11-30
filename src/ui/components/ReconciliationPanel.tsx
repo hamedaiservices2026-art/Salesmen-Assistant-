@@ -16,6 +16,7 @@ export function ReconciliationPanel({
   currencyLabel,
   stockUnitLabel,
   collectionsNote,
+  moneyEntered = true,
 }: {
   cashSales: string;
   collections: number; // minor units, derived by the form
@@ -27,6 +28,8 @@ export function ReconciliationPanel({
   stockUnitLabel: string;
   /** Shown under the cash formula, e.g. when the collections come from the admin's figure. */
   collectionsNote?: string;
+  /** False while no money field holds anything (a close with sales only): a neutral note replaces the cash figure. */
+  moneyEntered?: boolean;
 }) {
   const t = useTranslations("close");
   // An unreadable or empty field counts as 0 here only; the save path rejects it instead.
@@ -45,6 +48,12 @@ export function ReconciliationPanel({
   return (
     <section aria-label={t("panelTitle")} className="flex flex-col gap-3 rounded-[14px] bg-brand p-4 text-white">
       <h2 className="m-0 text-sm font-medium text-on-brand-2">{t("panelTitle")}</h2>
+      {!moneyEntered ? (
+        <p aria-live="polite" className="m-0 text-[14px] font-medium text-on-brand-2">
+          {t("moneyNotEntered")}
+        </p>
+      ) : (
+        <>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-[15px] font-medium">{t("cashLabel")}</span>
         <span aria-live="polite" className="text-[26px] font-bold leading-[1.1]">
@@ -60,6 +69,8 @@ export function ReconciliationPanel({
         })}
       </p>
       {collectionsNote && <p className="m-0 text-[13px] font-semibold text-on-brand-2">{collectionsNote}</p>}
+        </>
+      )}
       {showStock && (
         <>
       <div className="flex items-baseline justify-between gap-3 border-t border-white/15 pt-3">
@@ -78,7 +89,7 @@ export function ReconciliationPanel({
       </p>
         </>
       )}
-      {r.warnings.map((w) => (
+      {r.warnings.filter((w) => moneyEntered || w !== "negative_cash").map((w) => (
         <p
           key={w}
           role="alert"

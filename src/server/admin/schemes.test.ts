@@ -139,7 +139,8 @@ describe("saveDraft and publishScheme", () => {
       draftRev: 1,
       draft: decemberComponents(),
     });
-    expect((await getCommissionView(ahmed(), { ...DEC, today: "2026-12-05" })).scheme).toBeNull();
+    // Until December's is published, November's published scheme is the one in force (carried forward).
+    expect((await getCommissionView(ahmed(), { ...DEC, today: "2026-12-05" })).scheme?.id).toBe("scheme-2026-11");
 
     expect(await publishScheme(admin(), { ...DEC, expectedVersion: 0, expectedDraftRev: 1 })).toEqual({ ok: true, version: 1 });
     const row = (await schemeRow("demo-co", DEC))!;
@@ -262,7 +263,9 @@ describe("saveDraft and publishScheme", () => {
 
 describe("a published scheme naming a line that is later deactivated (Review Focus 3)", () => {
   it("Ahmed's commission still evaluates (c_coll no_target) and the editor flags the line before the next publish", async () => {
-    // R23: allowed once the scheme naming it belongs to a past month.
+    // R23: allowed once the scheme naming it belongs to a past month and is no longer the one in
+    // force (December has its own published scheme, so November's is not carried into it).
+    await db.insert(s.schemes).values({ id: "dec-own", companyId: "demo-co", name: "Dec", year: 2026, month: 12, components: [], published: true, version: 1 });
     expect(await setLineActive(admin(), "coll", false, { today: "2026-12-05" })).toEqual({ ok: true });
 
     const view = await getCommissionView(ahmed(), { ...NOV, today: TODAY });
@@ -306,6 +309,9 @@ describe("lines named by a scheme are in use", () => {
     ).toBe(true);
     // R23: turning it off is refused while the December scheme is current or ahead, allowed afterwards.
     expect(await setLineActive(admin(), id, false, { today: "2026-12-05" })).toEqual({ ok: false, error: "in_scheme" });
+    // In January the December scheme is still the one in force (carried forward) until January has its own.
+    expect(await setLineActive(admin(), id, false, { today: "2027-01-05" })).toEqual({ ok: false, error: "in_scheme" });
+    await db.insert(s.schemes).values({ id: "jan-own", companyId: "demo-co", name: "Jan", year: 2027, month: 1, components: [], published: true, version: 1 });
     expect(await setLineActive(admin(), id, false, { today: "2027-01-05" })).toEqual({ ok: true });
   });
 

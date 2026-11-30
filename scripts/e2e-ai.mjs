@@ -264,9 +264,14 @@ async function main() {
   await ahmed.locator("dialog[open]").getByRole("button", { name: copy("ai.notice.accept") }).click();
   await ahmed.locator("dialog[open]").waitFor({ state: "detached", timeout: 20000 });
   await ahmed.waitForLoadState("networkidle");
+  // The photo method opens a tray: camera shots and gallery picks are added, then read together.
+  const galleryButton = () => ahmed.getByRole("button", { name: copy("close.tray.gallery"), exact: true });
+  const analyseButton = () => ahmed.getByRole("button", { name: copy("close.tray.analyse").split(" (")[0], exact: false });
   const choose = async (file) => {
-    const [chooser] = await Promise.all([ahmed.waitForEvent("filechooser", { timeout: 15000 }), photoButton.click()]);
+    await photoButton.click();
+    const [chooser] = await Promise.all([ahmed.waitForEvent("filechooser", { timeout: 15000 }), galleryButton().click()]);
     await chooser.setFiles(file);
+    await analyseButton().click();
     await ahmed.locator('input[name="draftId"]').waitFor({ state: "attached", timeout: 30000 });
   };
   await choose(FIXTURE_641);
@@ -412,7 +417,7 @@ async function main() {
   await ahmed.getByRole("button", { name: copy("close.returnsAdd") }).click();
   await ahmed.fill('input[name="ret.0.description"]', "علب كولا تالفة");
   await ahmed.fill('input[name="ret.0.quantity"]', "2");
-  await ahmed.locator('input[type="file"][capture]').setInputFiles(FIXTURE_640);
+  await ahmed.locator('input[type="file"][capture]:not([data-photo])').setInputFiles(FIXTURE_640);
   await ahmed.locator('img[src^="/files/"]').first().waitFor({ timeout: 30000 });
   await Promise.all([ahmed.waitForURL(/\/app$/, { timeout: 20000 }), submit.click()]);
   await ahmed.waitForLoadState("load");
@@ -598,10 +603,29 @@ async function main() {
   text = await body(demo);
   has("the lines list shows the 250 ml size", text, "250 ml");
   lacks("the standard-lines card is gone once they exist", text, copy("admin.lines.standard.button"));
-  await goto(ahmed, `/app/close?date=${TODAY}`);
+  // The admin makes the "مشروبات" line the total of the beverage sizes (the pilot's Kinza line).
+  await goto(demo, "/admin/lines?edit=bev");
   {
-    const [chooser] = await Promise.all([ahmed.waitForEvent("filechooser", { timeout: 15000 }), photoButton.click()]);
-    await chooser.setFiles([SB_TOP, SB_BOTTOM, SB_BLURRY]);
+    const form = demo.locator('form:has(select[name="sumOfGroup"])').first();
+    await form.locator('select[name="sumOfGroup"]').selectOption("beverage");
+    await form.locator('button[type="submit"]').click();
+    await demo.locator('[role="status"]', { hasText: copy("admin.lines.saved") }).first().waitFor({ timeout: 20000 });
+  }
+  await goto(ahmed, `/app/close?date=${TODAY}`);
+  check("the total line is not an input any more", (await ahmed.locator('input[name="line.bev"]').count()) === 0, "no line.bev input", await ahmed.locator('input[name="line.bev"]').count());
+  {
+    // Two camera shots (the camera gives one photo at a time) and one gallery pick, in one tray.
+    await photoButton.click();
+    const camera = ahmed.locator('input[data-photo="camera"]');
+    await camera.setInputFiles(SB_TOP);
+    has("the tray offers another camera shot", await body(ahmed), copy("close.tray.cameraAgain"));
+    await camera.setInputFiles(SB_BOTTOM);
+    const [chooser] = await Promise.all([ahmed.waitForEvent("filechooser", { timeout: 15000 }), galleryButton().click()]);
+    await chooser.setFiles([SB_BLURRY]);
+    const tray = ahmed.getByRole("region", { name: copy("close.tray.label") }).or(ahmed.locator(`section[aria-label="${copy("close.tray.label")}"]`));
+    check("the tray holds the three photos", (await tray.first().locator("img").count()) === 3, "3 thumbnails", await tray.first().locator("img").count());
+    has("the tray counts 3 of 6", await body(ahmed), copy("close.tray.count").replace("{n}", "3").replace("{max}", "6"));
+    await analyseButton().click();
     await ahmed.locator('input[name="draftId"]').waitFor({ state: "attached", timeout: 60000 });
   }
   check("250 ml is 73 cartons + 4 packs, rounded to 74 cases", (await value(ahmed, "line.demo-co-can250")) === "74", "74", await value(ahmed, "line.demo-co-can250"));
@@ -613,9 +637,53 @@ async function main() {
   has("the overlapping row says it was counted once", text, copy("close.rows.seenTwice"));
   has("the leftover packs are flagged", text, copy("close.rows.warn.remainder").replace("{line}: ", "").replace("{packs}", "4").split(" (")[0]);
   has("the blurred photo is reported, the rest read", text, copy("close.read.partial").replace("{count}", "1"));
-  has("the beverage subtotal adds the sizes", text, copy("close.groupTotal").replace("{group}", "مشروبات").replace("{amount}", "105").split(" {unit}")[0]);
+  // The beverage card's headline is now the total line (the subtotal text is replaced by it).
   lacks("no footer warning: the rows add up to the screen's 108", text, copy("close.rows.warn.qty").split("{rows}")[0]);
-  await ahmed.getByRole("button", { name: copy("close.draft.clear") }).click();
+  const totalOf = async () => plain(await ahmed.locator('[data-total="line.bev"]').innerText()).replace(/\s+/g, " ").trim();
+  check("the Kinza total fills itself: 74 + 31 = 105", (await totalOf()).startsWith("105"), "105 …", await totalOf());
+  await ahmed.fill('input[name="line.demo-co-can185"]', "5");
+  check("typing a size updates the total live: 110", (await totalOf()).startsWith("110"), "110 …", await totalOf());
+  // Sales only: no money at all; food is still required.
+  for (const name of ["cashSales", "creditSales", "expenses", "line.coll"]) await ahmed.fill(`input[name="${name}"]`, "");
+  await ahmed.fill('input[name="line.food"]', "");
+  for (let i = 0; i < 12 && (await ahmed.locator('[data-ack="pending"]').count()) > 0; i++) await ahmed.locator('[data-ack="pending"]').first().click();
+  await submit.click();
+  await ahmed.getByText(copy("close.fixErrors")).first().waitFor({ timeout: 20000 });
+  check("a close without food is refused", path(ahmed) === "/app/close", "/app/close", ahmed.url());
+  check("food is the field flagged", (await ahmed.locator('input[name="line.food"]').getAttribute("aria-invalid")) === "true", "aria-invalid on food", await ahmed.locator('input[name="line.food"]').getAttribute("aria-invalid"));
+  await ahmed.fill('input[name="line.food"]', "0");
+  check("the review banner clears once the flagged field is fixed", (await ahmed.getByText(copy("close.fixErrors")).count()) === 0, "no banner", "banner still shown");
+  await Promise.all([ahmed.waitForURL(/\/app$/, { timeout: 20000 }), submit.click()]);
+  await ahmed.waitForLoadState("load");
+  check("food 0 and no money: the close confirms", path(ahmed) === "/app", "/app", ahmed.url());
+  await goto(ahmed, `/app/close?date=${TODAY}`);
+  check("the saved total is the sum of the sizes (110)", (await totalOf()).startsWith("110"), "110 …", await totalOf());
+  check("the saved close keeps cash sales blank (not entered)", (await value(ahmed, "cashSales")) === "", "blank", await value(ahmed, "cashSales"));
+  await goto(ahmed, "/app/history/2026-11");
+  has("the history says the day's money is not entered", await body(ahmed), copy("history.moneyNotEntered"));
+
+  // Voice likewise: a recording of the sizes (a recording file, as on a phone without a recorder) fills the sizes and the total.
+  {
+    const voicePage = await (await newContext({ width: 390, height: 844 })).newPage();
+    await voicePage.addInitScript(() => {
+      // No MediaRecorder: the voice method offers a recording file instead.
+      delete window.MediaRecorder;
+    });
+    await voicePage.context().addCookies(await ahmed.context().cookies());
+    await goto(voicePage, `/app/close?date=${TODAY}`);
+    await voicePage.getByRole("group", { name: copy("close.methodLabel") }).getByRole("button", { name: copy("close.methodVoice") }).click();
+    const head = Buffer.from([0x1a, 0x45, 0xdf, 0xa3]);
+    const audio = Buffer.concat([head, Buffer.from("FAKE:sizes\n"), Buffer.alloc(400, 7)]);
+    await voicePage.locator('input[type="file"][accept="audio/*"]').setInputFiles({ name: "note.webm", mimeType: "audio/webm", buffer: audio });
+    await voicePage.locator('input[name="draftId"]').waitFor({ state: "attached", timeout: 30000 });
+    const v = (n) => voicePage.locator(`input[name="${n}"]`).inputValue();
+    check("voice: 320 ml reads 40", (await v("line.demo-co-can320")) === "40", "40", await v("line.demo-co-can320"));
+    check("voice: 185 ml reads 20", (await v("line.demo-co-can185")) === "20", "20", await v("line.demo-co-can185"));
+    check("voice: 250 ml reads 60", (await v("line.demo-co-can250")) === "60", "60", await v("line.demo-co-can250"));
+    const vt = plain(await voicePage.locator('[data-total="line.bev"]').innerText()).replace(/\s+/g, " ").trim();
+    check("voice: the Kinza total is the sum, 120", vt.startsWith("120"), "120 …", vt);
+    await voicePage.context().close();
+  }
 
   // ---- Maintenance ran after the uploads and questions without trouble. ----
   step("Server log");

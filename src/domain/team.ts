@@ -28,6 +28,8 @@ export type RepStanding = {
   /** Latest confirmed close on or before today; upload-created drafts do not count. */
   lastClose: ISODate | null;
   closedToday: boolean;
+  /** Confirmed closes of the month saved with sales only (money not entered): a neutral note, not an error. */
+  moneyMissing?: number;
 };
 
 export type TeamLine = {

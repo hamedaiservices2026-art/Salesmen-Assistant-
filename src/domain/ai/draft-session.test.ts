@@ -74,7 +74,7 @@ describe("a second read (R84)", () => {
     expect(fieldReview("cashSales", input)).toBeNull();
     expect(s2.review!.marks).toEqual({ "line.bev": "ai" });
     expect(s2.review!.replaced).toEqual({ "line.bev": "118" });
-    expect(s2.review!.missing).toEqual(["line.food", "cashSales"]);
+    expect(s2.review!.missing).toEqual(["line.food"]);
   });
 
   it("a loaded (saved) value comes back, and its replaced note goes", () => {

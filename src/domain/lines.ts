@@ -81,7 +81,7 @@ export type GroupTotal = { groupCode: string; unit: Unit; lineIds: string[]; tot
  * not add up). Lines without a group are left out. Integer arithmetic only.
  */
 export function groupTotals(
-  lines: readonly { lineId: string; unit: Unit; groupCode?: string | null }[],
+  lines: readonly { lineId: string; unit: Unit; groupCode?: string | null; sumOfGroup?: string | null }[],
   amounts: ReadonlyMap<string, number> | Readonly<Record<string, number>>,
   targets: ReadonlyMap<string, number> | Readonly<Record<string, number>> = new Map(),
 ): GroupTotal[] {
@@ -91,7 +91,8 @@ export function groupTotals(
   };
   const out = new Map<string, GroupTotal & { mixed: boolean }>();
   for (const l of lines) {
-    if (!l.groupCode) continue;
+    // A total line (the Kinza total) is the group's sum already: never counted in it again.
+    if (!l.groupCode || l.sumOfGroup) continue;
     const g = out.get(l.groupCode) ?? { groupCode: l.groupCode, unit: l.unit, lineIds: [], total: 0, target: 0, mixed: false };
     if (g.unit !== l.unit) g.mixed = true;
     g.lineIds.push(l.lineId);
@@ -131,4 +132,43 @@ export function missingStandardLines(existing: readonly { code: string; active: 
     if (std.sizeMl === null && existing.some((l) => l.groupCode === std.groupCode)) return false;
     return true;
   });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Derived total lines. A sales line with `sumOfGroup` (the pilot's Kinza line: `beverage`) is the
+// sum of that group's lines. While the group has active sales lines in the same unit the rep never
+// types it: the form shows the live sum and every save stores it, so the Kinza figure a target or
+// a commission component reads always equals 185 + 250 + 320 ml. A total line whose group has no
+// such lines is an ordinary input.
+
+type DerivableLine = { lineId: string; unit: Unit; kind: LineKind; groupCode?: string | null; sumOfGroup?: string | null };
+
+/** The ids of the lines `line` is the sum of, in the given order; null when `line` is an ordinary input. */
+export function derivedParts(line: DerivableLine, lines: readonly DerivableLine[]): string[] | null {
+  const group = line.sumOfGroup;
+  if (!group || line.kind !== "sales") return null;
+  const parts = lines.filter((p) => p.lineId !== line.lineId && p.groupCode === group && !p.sumOfGroup && p.kind === "sales" && p.unit === line.unit).map((p) => p.lineId);
+  return parts.length > 0 ? parts : null;
+}
+
+/**
+ * The figure of every derived total line: the sum of its parts' amounts. A total none of whose
+ * parts holds a figure is left out (nothing entered yet), never 0. Integer arithmetic only.
+ */
+export function derivedTotals(
+  lines: readonly DerivableLine[],
+  amounts: ReadonlyMap<string, number> | Readonly<Record<string, number>>,
+): Record<string, number> {
+  const read = (k: string): number | undefined => {
+    const v = amounts instanceof Map ? amounts.get(k) : Object.hasOwn(amounts, k) ? (amounts as Record<string, number>)[k] : undefined;
+    return typeof v === "number" && Number.isSafeInteger(v) ? v : undefined;
+  };
+  const out: Record<string, number> = {};
+  for (const l of lines) {
+    const parts = derivedParts(l, lines);
+    if (!parts) continue;
+    const known = parts.map(read).filter((v): v is number => v !== undefined);
+    if (known.length > 0) out[l.lineId] = known.reduce((a, b) => a + b, 0);
+  }
+  return out;
 }

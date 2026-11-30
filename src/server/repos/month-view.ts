@@ -23,6 +23,8 @@ export type LineView = {
   groupCode: string | null;
   sizeMl: number | null;
   packsPerCase: number | null;
+  /** The group this line totals (its figure is that group's sum), or null. */
+  sumOfGroup: string | null;
   target: number;
   achieved: number;
   pace: ReturnType<typeof computePace>;
@@ -43,6 +45,8 @@ export type FocusView = {
   target: number;
   startsOn: ISODate;
   endsOn: ISODate;
+  /** Asked on the rep's close screen (off unless the admin turned it on). */
+  showOnClose: boolean;
   achieved: number;
   perDay: number | null;
 };
@@ -58,6 +62,8 @@ export type MonthView = {
   hasClosedToday: boolean;
   /** Whether `today` is a selling day. */
   todaySelling: boolean;
+  /** The month's own targets are not entered yet: the latest earlier month they are carried from, or null. */
+  targetsFrom: { year: number; month: number } | null;
 };
 
 /** ceil(remaining ÷ selling days left in the item's window from today); null when nothing is left. */
@@ -147,6 +153,7 @@ export async function getMonthView(
     target: f.target,
     startsOn: f.startsOn,
     endsOn: f.endsOn,
+    showOnClose: f.showOnClose,
     achieved: f.achieved,
     perDay: focusPerDay(f, cal.selling, today),
   }));
@@ -161,5 +168,6 @@ export async function getMonthView(
     focus,
     hasClosedToday: days.closedDates.has(today),
     todaySelling: selling.has(today),
+    targetsFrom: totals.targetsFrom,
   };
 }

@@ -142,18 +142,40 @@ async function main() {
   has("home shows 1,140", text, "1,140");
   has("home shows 38%", text, "38%");
 
-  // Day close.
+  // Day close: sales only first (money is optional), food is required.
   await page.goto(`${base}/app/close`, { waitUntil: "load" });
+  text = await body(page);
+  has("the focus item the admin shows on the close is labelled as focus", text, "فوكس · كولا 330 مل علب");
+  check("a focus item the admin did not turn on is not asked", !text.includes("عصير مانجو"), "no mango field", text.replace(/\s+/g, " ").slice(0, 400));
+  has("the money section says it is optional", text, "الفلوس (اختياري)");
   await page.fill('input[name="line.bev"]', "130");
+  await page.click('button[type="submit"]');
+  await page.locator('[role="alert"]', { hasText: "فيه أرقام محتاجة مراجعة" }).first().waitFor({ timeout: 15000 });
+  check("a close without food is refused (food is required)", path(page) === "/app/close", "/app/close", page.url());
+  check("the food field says to type the number", (await page.locator('input[name="line.food"]').getAttribute("aria-invalid")) === "true", "aria-invalid", await page.locator('input[name="line.food"]').getAttribute("aria-invalid"));
+  check("cash sales is not flagged", (await page.locator('input[name="cashSales"]').getAttribute("aria-invalid")) !== "true", "not invalid", "invalid");
   await page.fill('input[name="line.food"]', "8250.50");
+  check("the error banner goes once the flagged field is fixed", (await page.locator('[role="alert"]', { hasText: "فيه أرقام محتاجة مراجعة" }).count()) === 0, "no banner", "banner still shown");
+  has("with no money the custody panel says the money is not entered", await body(page), "الفلوس ما اتسجّلتش");
+  await Promise.all([page.waitForURL(/\/app$/, { timeout: 15000 }).catch(() => {}), page.click('button[type="submit"]')]);
+  await page.waitForLoadState("load");
+  check("a close with sales only confirms and returns to /app", path(page) === "/app", "/app", `${page.url()} :: ${(await body(page)).replace(/\s+/g, " ")}`);
+  text = await body(page);
+  has("home shows 1,270 after the close", text, "1,270");
+  has("home marks today's close as recorded", text, "قفلة النهارده اتسجّلت");
+  await page.goto(`${base}/app/history/2026-11`, { waitUntil: "load" });
+  has("the day's history says the money is not entered (a note, not an error)", await body(page), "الفلوس ما اتسجّلتش");
+
+  // The money, added later to the same day.
+  await page.goto(`${base}/app/close`, { waitUntil: "load" });
+  check("the money fields of a sales-only close stay blank", (await page.locator('input[name="cashSales"]').inputValue()) === "", "blank", await page.locator('input[name="cashSales"]').inputValue());
   await page.fill('input[name="line.coll"]', "19000");
   await page.fill('input[name="cashSales"]', "14800");
   await Promise.all([page.waitForURL(/\/app$/, { timeout: 15000 }).catch(() => {}), page.click('button[type="submit"]')]);
   await page.waitForLoadState("load");
-  check("close confirm returns to /app", path(page) === "/app", "/app", `${page.url()} :: ${(await body(page)).replace(/\s+/g, " ")}`);
-  text = await body(page);
-  has("home shows 1,270 after the close", text, "1,270");
-  has("home marks today's close as recorded", text, "قفلة النهارده اتسجّلت");
+  check("adding the money later confirms again", path(page) === "/app", "/app", page.url());
+  await page.goto(`${base}/app/history/2026-11`, { waitUntil: "load" });
+  check("the history no longer says the money is missing", !(await body(page)).includes("الفلوس ما اتسجّلتش"), "no note", "note still shown");
 
   // Commission.
   await page.goto(`${base}/app/commission`, { waitUntil: "load" });

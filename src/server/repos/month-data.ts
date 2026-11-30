@@ -4,6 +4,7 @@ import type { LineKind } from "@/domain/lines";
 import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { monthGrid, sellingDays, todayIn, type ISODate } from "@/domain/calendar";
 import type { Scheme, SchemeInput } from "@/domain/commission";
+import { carriedComponents, carriedFrom, monthKey, pickScheme, resolveTargets } from "@/domain/carry";
 import type { Unit } from "@/domain/money";
 import * as s from "@/db/schema";
 import type { Ctx } from "@/server/ctx";
@@ -33,6 +34,8 @@ export type LineInfo = {
   sizeMl: number | null;
   /** Packs (shrink packs) per case, for report rows counted in packs. */
   packsPerCase: number | null;
+  /** The group this line is the total of (its figure is that group's sum); null for an ordinary line. */
+  sumOfGroup: string | null;
 };
 
 export type FocusTotal = {
@@ -44,6 +47,8 @@ export type FocusTotal = {
   target: number;
   startsOn: ISODate;
   endsOn: ISODate;
+  /** Asked on the rep's close screen (the admin's switch; off by default). */
+  showOnClose: boolean;
   achieved: number; // limited to the item's own window
 };
 
@@ -54,6 +59,8 @@ export type MonthTotals = {
   focus: FocusTotal[];
   /** The rep's latest coverage per coverage line; those lines' target and achieved come from it. */
   coverage: Map<string, CoverageInfo>;
+  /** Targets carried from an earlier month (the month's own are not entered yet): the latest such month, or null. */
+  targetsFrom: { year: number; month: number } | null;
 };
 
 export function monthBounds(year: number, month: number): { start: ISODate; end: ISODate; dates: ISODate[] } {
@@ -105,22 +112,34 @@ export async function loadLines(ctx: Ctx, opts: { includeInactive?: boolean } = 
     groupCode: r.groupCode,
     sizeMl: r.sizeMl,
     packsPerCase: r.packsPerCase,
+    sumOfGroup: r.sumOfGroup,
   }));
 }
 
-async function loadTargets(ctx: Ctx, year: number, month: number): Promise<Map<string, number>> {
+/**
+ * The rep's target per line for the month, carried forward (`resolveTargets`): the month's own row,
+ * else the latest earlier month's row for that line. Only an active line is carried; a month's own
+ * row always counts. `from`: the latest month a target was carried from, or null when none was.
+ */
+export async function loadTargets(
+  ctx: Ctx,
+  year: number,
+  month: number,
+  activeLineIds?: ReadonlySet<string>,
+): Promise<{ targets: Map<string, number>; from: { year: number; month: number } | null }> {
   const rows = await ctx.db
-    .select({ lineId: s.targets.lineId, amount: s.targets.amount })
+    .select({ lineId: s.targets.lineId, year: s.targets.year, month: s.targets.month, amount: s.targets.amount })
     .from(s.targets)
     .where(
       and(
         eq(s.targets.companyId, ctx.companyId),
         eq(s.targets.userId, ctx.userId),
-        eq(s.targets.year, year),
-        eq(s.targets.month, month),
+        lte(sql`${s.targets.year} * 100 + ${s.targets.month}`, monthKey(year, month)),
       ),
     );
-  return new Map(rows.map((r) => [r.lineId, r.amount]));
+  const usable = activeLineIds ? rows.filter((r) => (r.year === year && r.month === month) || activeLineIds.has(r.lineId)) : rows;
+  const resolved = resolveTargets(usable, year, month);
+  return { targets: new Map([...resolved].map(([id, t]) => [id, t.amount])), from: carriedFrom(resolved, year, month) };
 }
 
 /** Per-line sums over the rep's closes dated within [start, end], whatever their status. */
@@ -154,6 +173,7 @@ async function loadFocus(ctx: Ctx, start: ISODate, end: ISODate): Promise<FocusT
       target: s.focusItems.target,
       startsOn: s.focusItems.startsOn,
       endsOn: s.focusItems.endsOn,
+      showOnClose: s.focusItems.showOnClose,
     })
     .from(s.focusItems)
     .innerJoin(s.focusAssignments, eq(s.focusAssignments.focusItemId, s.focusItems.id))
@@ -204,20 +224,22 @@ export async function loadMonthTotals(
   opts: { includeInactive?: boolean } = {},
 ): Promise<MonthTotals> {
   const { start, end } = monthBounds(year, month);
-  const [lines, targets, achieved, focus, coverage] = await Promise.all([
+  const [lines, active, achieved, focus, coverage] = await Promise.all([
     loadLines(ctx, opts),
-    loadTargets(ctx, year, month),
+    opts.includeInactive ? loadLines(ctx) : null,
     loadLineSums(ctx, start, end),
     loadFocus(ctx, start, end),
     latestCoverage(ctx, year, month),
   ]);
+  const activeIds = new Set((active ?? lines).map((l) => l.lineId));
+  const { targets, from: targetsFrom } = await loadTargets(ctx, year, month, activeIds);
   for (const l of lines) {
     if (l.kind !== "coverage") continue;
     const c = coverage.get(l.lineId);
     targets.set(l.lineId, c?.total ?? 0);
     achieved.set(l.lineId, c?.covered ?? 0);
   }
-  return { lines, targets, achieved, focus, coverage };
+  return { lines, targets, achieved, focus, coverage, targetsFrom };
 }
 
 export function schemeInput(t: MonthTotals): SchemeInput {
@@ -237,18 +259,34 @@ export function schemeInput(t: MonthTotals): SchemeInput {
   };
 }
 
-/** The company's published scheme for the month, if any. */
-export async function loadScheme(ctx: Ctx, year: number, month: number): Promise<Scheme | null> {
-  const [row] = await ctx.db
-    .select({ id: s.schemes.id, name: s.schemes.name, components: s.schemes.components })
+/** The published scheme in force for the month with the month it is from (`from` differs from the month when it is carried). */
+export type SchemeInForce = Scheme & { from: { year: number; month: number } };
+
+/**
+ * The company's commission scheme in force for the month: its own published scheme, else the
+ * latest published one of an earlier month (carried forward, minus the bonuses of the month it came
+ * from; `carriedComponents`). Resolved by month, so publishing a later scheme never changes an
+ * earlier month's result.
+ */
+export async function loadSchemeInForce(ctx: Ctx, year: number, month: number): Promise<SchemeInForce | null> {
+  const rows = await ctx.db
+    .select({ id: s.schemes.id, name: s.schemes.name, components: s.schemes.components, year: s.schemes.year, month: s.schemes.month, published: s.schemes.published })
     .from(s.schemes)
     .where(
       and(
         eq(s.schemes.companyId, ctx.companyId),
-        eq(s.schemes.year, year),
-        eq(s.schemes.month, month),
         eq(s.schemes.published, true),
+        lte(sql`${s.schemes.year} * 100 + ${s.schemes.month}`, monthKey(year, month)),
       ),
     );
-  return row ?? null;
+  const row = pickScheme(rows, year, month);
+  if (!row) return null;
+  const own = row.year === year && row.month === month;
+  return { id: row.id, name: row.name, components: own ? row.components : carriedComponents(row.components, year, month), from: { year: row.year, month: row.month } };
+}
+
+/** The company's published scheme for the month (carried forward from an earlier month when it has none of its own), if any. */
+export async function loadScheme(ctx: Ctx, year: number, month: number): Promise<Scheme | null> {
+  const found = await loadSchemeInForce(ctx, year, month);
+  return found ? { id: found.id, name: found.name, components: found.components } : null;
 }

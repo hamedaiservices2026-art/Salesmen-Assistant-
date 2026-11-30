@@ -3,6 +3,7 @@ import { and, asc, eq, max } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as s from "@/db/schema";
 import { referencedLineIds } from "@/domain/commission";
+import { pickScheme } from "@/domain/carry";
 import { isGroupCode, isLineCode, lineShapeError, missingStandardLines, PACKS_PER_CASE_MAX, SIZE_ML_MAX, type LineKind } from "@/domain/lines";
 import type { Unit } from "@/domain/money";
 import { assertRole } from "@/server/auth/roles";
@@ -33,6 +34,8 @@ export type LineInput = {
   sizeMl?: number | null;
   /** Packs per case (1 to 100) for a line also sold in packs (250 ml: 5); null for none. Omitted: none on a create, unchanged on an update. */
   packsPerCase?: number | null;
+  /** The group this line is the total of (its figure = the sum of that group's lines); a sales line only. null or "" for none. Omitted on an update: unchanged. */
+  sumOfGroup?: string | null;
 };
 
 export type SaveLineResult = { ok: true; id: string } | { ok: false; errors: Record<string, string> };
@@ -40,7 +43,8 @@ export type LineActionResult = { ok: true } | { ok: false; error: "not_found" | 
 type LineOpts = { today?: ISODate };
 
 /**
- * True when a PUBLISHED scheme of the current or a later month names the line (drafts do not count).
+ * True when a PUBLISHED scheme of the current or a later month, or the earlier one carried into the
+ * current month, names the line (drafts do not count).
  * Turning such a line off would change what the scheme pays a rep, so it is refused (R23b).
  */
 async function namedByCurrentScheme(db: Db, companyId: string, lineId: string, today: ISODate): Promise<boolean> {
@@ -48,8 +52,14 @@ async function namedByCurrentScheme(db: Db, companyId: string, lineId: string, t
     .select({ year: s.schemes.year, month: s.schemes.month, components: s.schemes.components })
     .from(s.schemes)
     .where(and(eq(s.schemes.companyId, companyId), eq(s.schemes.published, true)));
-  const thisMonth = Number(today.slice(0, 4)) * 100 + Number(today.slice(5, 7));
-  return rows.some((r) => r.year * 100 + r.month >= thisMonth && referencedLineIds(r.components).includes(lineId));
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const thisMonth = year * 100 + month;
+  // The scheme in force this month may be an earlier month's, carried forward (`pickScheme`): it counts too.
+  const inForce = pickScheme(rows.map((r) => ({ ...r, published: true })), year, month);
+  return rows.some(
+    (r) => (r.year * 100 + r.month >= thisMonth || (inForce !== null && r.year === inForce.year && r.month === inForce.month)) && referencedLineIds(r.components).includes(lineId),
+  );
 }
 
 const NAME_MAX = 80;
@@ -117,6 +127,7 @@ export async function listAllLines(ctx: Ctx): Promise<LineRow[]> {
     groupCode: r.groupCode,
     sizeMl: r.sizeMl,
     packsPerCase: r.packsPerCase,
+    sumOfGroup: r.sumOfGroup,
   }));
 }
 
@@ -152,8 +163,14 @@ export async function saveLine(ctx: Ctx, input: LineInput, opts: LineOpts = {}):
   if (groupCode !== undefined && groupCode !== null && !isGroupCode(groupCode)) errors.groupCode = "invalid";
   if (input.sizeMl !== undefined && input.sizeMl !== null && (!Number.isInteger(input.sizeMl) || input.sizeMl < 1 || input.sizeMl > SIZE_ML_MAX)) errors.sizeMl = "invalid";
   if (input.packsPerCase !== undefined && input.packsPerCase !== null && (!Number.isInteger(input.packsPerCase) || input.packsPerCase < 1 || input.packsPerCase > PACKS_PER_CASE_MAX)) errors.packsPerCase = "invalid";
+  const sumOfGroup = input.sumOfGroup === undefined ? undefined : input.sumOfGroup === null ? null : String(input.sumOfGroup).trim().toLowerCase() || null;
+  if (sumOfGroup !== undefined && sumOfGroup !== null) {
+    if (!isGroupCode(sumOfGroup)) errors.sumOfGroup = "invalid";
+    else if (input.kind !== "sales") errors.sumOfGroup = "total_needs_sales";
+  }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const grouping = {
+    ...(sumOfGroup !== undefined ? { sumOfGroup } : {}),
     ...(groupCode !== undefined ? { groupCode } : {}),
     ...(input.sizeMl !== undefined ? { sizeMl: input.sizeMl } : {}),
     ...(input.packsPerCase !== undefined ? { packsPerCase: input.packsPerCase } : {}),

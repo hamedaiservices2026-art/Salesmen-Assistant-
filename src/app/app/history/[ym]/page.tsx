@@ -204,6 +204,14 @@ export default async function HistoryMonthPage({
                     >
                       {t("gap")}
                     </Link>
+                  ) : !d.moneyEntered ? (
+                    <Link
+                      href={`/app/close?date=${d.date}`}
+                      className="flex min-h-11 items-center justify-between gap-3 border-t border-line-soft pt-2.5 text-[14px] font-medium text-ink-2 no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                    >
+                      <span>{t("moneyNotEntered")}</span>
+                      <span className="text-[13px] text-brand">{t("addMoney")}</span>
+                    </Link>
                   ) : (
                   <div className="flex items-baseline justify-between gap-3 border-t border-line-soft pt-2.5">
                       <span className="text-[14px] font-medium text-ink-2">

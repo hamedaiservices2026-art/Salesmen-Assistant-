@@ -6,7 +6,7 @@ import { formatAmount, inputValue, type Unit } from "@/domain/money";
 import { requireCtx } from "@/server/auth/guard";
 import { getCompanyPrefs } from "@/server/repos/company";
 import { focusName } from "@/domain/focus";
-import { groupName, isDailyLine, lineName as localLineName, sizeLabel } from "@/domain/lines";
+import { derivedParts, groupName, isDailyLine, lineName as localLineName, sizeLabel } from "@/domain/lines";
 import type { Locale } from "@/i18n/config";
 import { unitLabel as labelFor } from "@/ui/unit-label";
 import { AI_NOTICE_VERSION } from "@/server/ai/availability";
@@ -95,6 +95,8 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
     return notes;
   };
   const lineItems: FormItem[] = dailyLines.map((l) => ({
+    // A total that is the sum of its group (the Kinza total) is shown as the group's headline, never typed.
+    ...(derivedParts(l, dailyLines) !== null && l.sumOfGroup ? { derived: { group: l.sumOfGroup } } : {}),
     name: `line.${l.lineId}`,
     label: lineName(l),
     unitLabel: label(l.unit),
@@ -111,9 +113,12 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
     dailyLines.map((l) => ({ lineId: l.lineId, code: l.code, unit: l.unit, kind: l.kind })),
     date,
   );
-  const focusItems: FormItem[] = focusOn(view.focus, date).map((f) => ({
+  // Only the focus items the admin chose to show on the close screen (off by default).
+  const focusItems: FormItem[] = focusOn(view.focus, date)
+    .filter((f) => f.showOnClose)
+    .map((f) => ({
     name: `focus.${f.id}`,
-    label: focusName(f, locale as Locale),
+    label: t("focusItemLabel", { name: focusName(f, locale as Locale) }),
     unitLabel: label(f.unit),
     mode: f.unit === "cases" ? "numeric" : "decimal",
   }));
@@ -130,9 +135,12 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
     }
     // A close an admin's upload created holds zeros the rep never entered: his money and stock
     // fields start blank so he has to fill them (cash sales is required) before it is confirmed.
+    // A close confirmed with sales only keeps its money fields blank ("not entered"), not 0.
     if (!saved.draft) {
-      for (const k of ["cashSales", "creditSales", "collections", "expenses"] as const) {
-        initial[k] = inputValue(saved[k], "value");
+      if (saved.moneyEntered) {
+        for (const k of ["cashSales", "creditSales", "collections", "expenses"] as const) {
+          initial[k] = inputValue(saved[k], "value");
+        }
       }
       for (const k of ["loaded", "sold", "returned"] as const) initial[k] = inputValue(saved[k], "cases");
     }

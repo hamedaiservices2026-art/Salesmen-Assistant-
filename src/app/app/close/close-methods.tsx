@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Camera, LoaderCircle, Mic, Pencil } from "lucide-react";
+import { Camera, Images, LoaderCircle, Mic, Pencil, ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { DraftRead } from "@/domain/ai/draft-session";
 import type { CloseDraft } from "@/domain/ai/draft";
@@ -24,6 +24,8 @@ const STOP_ALL: ReadonlySet<string> = new Set(["unauthorized", "quota", "rate_li
 const altButton =
   "inline-flex min-h-11 items-center justify-center rounded-[10px] border border-alert bg-white px-4 text-[14px] font-bold text-alert focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
+const trayButton =
+  "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-brand bg-brand-tint px-3 text-[14px] font-bold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50";
 const base = "flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 const pressed = `${base} border-2 border-brand bg-brand-tint font-bold text-brand disabled:opacity-60`;
 const idle = `${base} border border-line bg-white font-medium text-ink disabled:opacity-60`;
@@ -62,7 +64,23 @@ export function CloseMethods({
   const [noticeOpen, setNoticeOpen] = useState(false);
   // The last recording, kept until it has been read (so a failed send can be tried again without recording again).
   const [lastAudio, setLastAudio] = useState<{ blob: Blob; cut?: CutReason } | null>(null);
-  const photoInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  // The photos chosen so far (camera shots and gallery picks, in order), read together on "analyse".
+  // On a phone the camera gives one photo per shot, so the rep shoots the top of the list, scrolls,
+  // shoots again, and so on, then sends them all as one report.
+  const [tray, setTray] = useState<{ id: number; file: File; url: string }[]>([]);
+  const trayId = useRef(0);
+  const trayRef = useRef(tray);
+  useEffect(() => {
+    trayRef.current = tray;
+  });
+  useEffect(
+    () => () => {
+      for (const p of trayRef.current) URL.revokeObjectURL(p.url);
+    },
+    [],
+  );
   // Several photos: which one is being read, how many could not be, and whether some were left out.
   const [progress, setProgress] = useState<{ at: number; of: number } | null>(null);
   const [photoNote, setPhotoNote] = useState<{ failed: number; tooMany: boolean } | null>(null);
@@ -196,7 +214,35 @@ export function CloseMethods({
 
   function onPhoto() {
     if (!allowed(vision)) return;
-    photoInput.current?.click();
+    setMode("photo");
+  }
+
+  /** Adds camera shots or gallery picks to the tray, up to `MAX_PHOTOS`; the rest are left out and said so. */
+  function addToTray(files: File[]) {
+    if (files.length === 0) return;
+    setFailure(null);
+    const room = MAX_PHOTOS - trayRef.current.length;
+    const kept = files.slice(0, Math.max(0, room));
+    setPhotoNote(files.length > kept.length ? { failed: 0, tooMany: true } : null);
+    const added = kept.map((file) => ({ id: ++trayId.current, file, url: URL.createObjectURL(file) }));
+    setTray((t) => [...t, ...added]);
+  }
+
+  function removeFromTray(id: number) {
+    setTray((t) => {
+      const gone = t.find((p) => p.id === id);
+      if (gone) URL.revokeObjectURL(gone.url);
+      return t.filter((p) => p.id !== id);
+    });
+    setPhotoNote(null);
+  }
+
+  function analyse() {
+    const files = trayRef.current.map((p) => p.file);
+    if (files.length === 0) return;
+    for (const p of trayRef.current) URL.revokeObjectURL(p.url);
+    setTray([]);
+    void sendPhotos(files);
   }
 
   function onVoice() {
@@ -235,23 +281,81 @@ export function CloseMethods({
         </button>
       </div>
 
-      {/* Camera, library and files are all offered (no `capture`), so a screenshot of the report can be chosen (R56). */}
+      {/* Two ways in, one tray: the camera (one shot each time, as a phone gives it) and the gallery
+          (several at once, a screenshot of the report too; R56). Both add to the same tray. */}
       <input
-        ref={photoInput}
+        ref={cameraInput}
         type="file"
         accept="image/*"
-        multiple
+        capture="environment"
+        data-photo="camera"
         className="sr-only"
         tabIndex={-1}
         aria-hidden="true"
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (files.length === 0) return;
-          setMode("photo");
-          void sendPhotos(files);
+          addToTray(files);
         }}
       />
+      <input
+        ref={galleryInput}
+        type="file"
+        accept="image/*"
+        multiple
+        data-photo="gallery"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          addToTray(files);
+        }}
+      />
+      {mode === "photo" && busy === null && (
+        <section aria-label={t("tray.label")} className="flex flex-col gap-2.5 rounded-xl border border-line bg-white p-3">
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={tray.length >= MAX_PHOTOS} onClick={() => cameraInput.current?.click()} className={trayButton}>
+              <Camera aria-hidden="true" size={20} strokeWidth={1.8} />
+              {tray.length === 0 ? t("tray.camera") : t("tray.cameraAgain")}
+            </button>
+            <button type="button" disabled={tray.length >= MAX_PHOTOS} onClick={() => galleryInput.current?.click()} className={trayButton}>
+              <Images aria-hidden="true" size={20} strokeWidth={1.8} />
+              {t("tray.gallery")}
+            </button>
+          </div>
+          {tray.length === 0 ? (
+            <p className="m-0 text-[13px] text-ink-2">{t("tray.empty", { max: MAX_PHOTOS })}</p>
+          ) : (
+            <>
+              <ul aria-label={t("tray.count", { n: tray.length, max: MAX_PHOTOS })} className="m-0 flex list-none flex-wrap gap-2 p-0">
+                {tray.map((p, i) => (
+                  <li key={p.id} className="relative size-16 overflow-hidden rounded-lg border border-line">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a local blob preview */}
+                    <img src={p.url} alt={t("tray.thumb", { n: i + 1 })} className="size-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => removeFromTray(p.id)}
+                      aria-label={t("tray.remove", { n: i + 1 })}
+                      className="absolute end-0 top-0 inline-flex size-11 items-start justify-end p-1 focus-visible:outline-2 focus-visible:outline-brand"
+                    >
+                      <span className="inline-flex size-6 items-center justify-center rounded-full bg-ink/80 text-white">
+                        <X aria-hidden="true" size={14} strokeWidth={2.4} />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="m-0 text-[13px] text-ink-2">{t("tray.count", { n: tray.length, max: MAX_PHOTOS })}</p>
+              <button type="button" onClick={analyse} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-[15px] font-bold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+                <ScanText aria-hidden="true" size={20} strokeWidth={2} />
+                {t("tray.analyse", { n: tray.length })}
+              </button>
+            </>
+          )}
+        </section>
+      )}
 
       <AiUnavailable reason={unavailable} />
       {vision.available && mode !== "voice" && <p className="m-0 text-[13px] text-ink-2">{t("photoHint")}</p>}

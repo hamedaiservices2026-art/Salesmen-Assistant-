@@ -22,6 +22,8 @@ export type FocusRow = {
   repIds: string[];
   /** A published scheme's bonus or gate names this item: its window and unit are fixed. */
   inScheme: boolean;
+  /** Asked on the reps' close screen (off by default). */
+  showOnClose: boolean;
 };
 
 export type FocusInput = {
@@ -37,6 +39,8 @@ export type FocusInput = {
   startsOn: ISODate;
   endsOn: ISODate;
   repIds: string[];
+  /** Ask the item on the reps' close screen. Omitted: off on a create, unchanged on an update. */
+  showOnClose?: boolean;
 };
 
 export type SaveFocusResult = { ok: true; id: string } | { ok: false; errors: Record<string, string> };
@@ -104,6 +108,7 @@ export async function listFocusItems(ctx: Ctx, period: { year: number; month: nu
     endsOn: i.endsOn,
     repIds: assigned.filter((a) => a.itemId === i.id).map((a) => a.userId),
     inScheme: named.has(i.id),
+    showOnClose: i.showOnClose,
   }));
 }
 
@@ -207,6 +212,7 @@ export async function saveFocusItem(ctx: Ctx, input: FocusInput): Promise<SaveFo
       target: input.target,
       startsOn: input.startsOn,
       endsOn: input.endsOn,
+      ...(typeof input.showOnClose === "boolean" ? { showOnClose: input.showOnClose } : {}),
     };
     if (input.id === undefined) {
       await tx.insert(s.focusItems).values({ id, companyId: ctx.companyId, ...values });

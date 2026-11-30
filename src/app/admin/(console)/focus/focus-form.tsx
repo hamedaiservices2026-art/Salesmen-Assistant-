@@ -19,6 +19,7 @@ export type FocusFormItem = {
   endsOn: string;
   repIds: string[];
   inScheme: boolean;
+  showOnClose: boolean;
 };
 
 export function FocusForm({
@@ -128,6 +129,14 @@ export function FocusForm({
         </label>
       </div>
       {locked && <p className="m-0 text-[13.5px] text-ink-2">{t("lockedHint")}</p>}
+      <label className="flex min-h-11 items-start gap-2.5 text-[14.5px] text-ink">
+        <input type="hidden" name="showOnClose" value="0" />
+        <input type="checkbox" name="showOnClose" value="1" defaultChecked={item?.showOnClose ?? false} className="mt-0.5 size-5 shrink-0 accent-brand" />
+        <span className="flex flex-col gap-0.5">
+          <span className="font-semibold">{t("fields.showOnClose")}</span>
+          <span className="text-[13px] text-ink-2">{t("fields.showOnCloseHint")}</span>
+        </span>
+      </label>
       <fieldset className="m-0 min-w-0 border-0 p-0" aria-describedby={err("repIds") ? "repIds-error" : undefined}>
         <legend className={fieldLabel}>{t("fields.reps")}</legend>
         {reps.length === 0 ? (

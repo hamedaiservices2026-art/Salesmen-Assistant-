@@ -7,7 +7,7 @@ import { assertOwnContext } from "@/server/auth/roles";
 import { AMOUNT_MAX, maxAmountFor, type Unit } from "@/domain/money";
 import type { Ctx } from "@/server/ctx";
 import { currentDay } from "@/server/today";
-import { isDailyLine } from "@/domain/lines";
+import { derivedParts, derivedTotals, isDailyLine } from "@/domain/lines";
 import { loadCalendar, loadLines } from "./month-data";
 import { isFileId } from "@/domain/files";
 import { CLOSE_PHOTOS_MAX, RETURN_PHOTOS_MAX, attachFiles, inRetention } from "@/server/files/files";
@@ -28,6 +28,11 @@ export type CloseForm = {
   returned: number;
   returns: CloseReturn[];
   note: string;
+  /**
+   * Whether the rep entered any money figure; false = a close with sales only (the money columns
+   * hold 0 meaning "not entered"). Omitted: true (every caller before sales-only closes existed).
+   */
+  moneyEntered?: boolean;
 };
 
 /** A returned item. `photos` are file ids of the rep's return photos; absent means none (R52). */
@@ -36,7 +41,9 @@ export type CloseReturn = { description: string; quantity: number; reason: Retur
 /** What the rep sees for a line an admin's Excel upload set: the admin's amount and, when he typed his own, his. */
 export type AdminLine = { amount: number; repAmount: number | null };
 /** `draft`: created by an admin's upload and not yet confirmed by the rep (its money and stock fields are not his entries). */
-export type SavedClose = Omit<CloseForm, "returns"> & {
+export type SavedClose = Omit<CloseForm, "returns" | "moneyEntered"> & {
+  /** Whether the rep entered any money on this close (false: sales only; the money columns are 0, "not entered"). */
+  moneyEntered: boolean;
   /** Each return with the ids of its photos that are not deleted, oldest first (always set; R52). */
   returns: (Omit<CloseReturn, "photos"> & { photos: string[] })[];
   admin: Record<string, AdminLine>;
@@ -92,6 +99,7 @@ export async function getClose(ctx: Ctx, date: ISODate): Promise<SavedClose | nu
     returned: close.returned,
     returns: returns.map((r, i) => ({ description: r.description, quantity: r.quantity, reason: r.reason, photos: photosAt(i) })),
     note: close.note ?? "",
+    moneyEntered: close.moneyEntered,
     draft: close.status === "draft",
     admin: Object.fromEntries(
       lines.filter((l) => l.source === "excel").map((l) => [l.lineId, { amount: l.amount, repAmount: l.repAmount }]),
@@ -261,6 +269,7 @@ export async function saveClose(
     loaded: form.loaded,
     sold: form.sold,
     returned: form.returned,
+    moneyEntered: form.moneyEntered !== false,
     note: form.note === "" ? null : form.note,
   };
   try {
@@ -281,6 +290,10 @@ async function saveInTransaction(
 ): Promise<SaveCloseResult> {
   const companyId = ctx.companyId;
   return ctx.db.transaction(async (tx): Promise<SaveCloseResult> => {
+    // A derived total line (the Kinza total) is never taken from the form: it is stored as the sum
+    // of its group below (`syncDerivedTotals`), whatever was posted.
+    const derived = await derivedLineIds(tx as unknown as Db, companyId);
+    if (derived.size > 0) form = { ...form, lines: Object.fromEntries(Object.entries(form.lines).filter(([id]) => !derived.has(id))) };
     // Validated inside the transaction so what is checked is what is written.
     const errors = await validate({ ...ctx, db: tx as unknown as Db }, form, today, now);
     if (Object.keys(errors).length > 0) return { ok: false, errors };
@@ -358,6 +371,7 @@ async function saveInTransaction(
     }));
     if (lines.length) await tx.insert(s.closeLines).values(lines);
     await syncCollections(tx as unknown as Db, companyId, closeId);
+    await syncDerivedTotals(tx as unknown as Db, companyId, closeId);
     // Inserted in focus id order: the foreign-key checks take row locks in the same order as a scheme publish.
     const focus = Object.entries(form.focus)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -474,4 +488,54 @@ async function syncCollections(db: Db, companyId: string, closeId: string): Prom
     .update(s.dailyCloses)
     .set({ collections: total })
     .where(and(eq(s.dailyCloses.id, closeId), eq(s.dailyCloses.companyId, companyId)));
+}
+
+type DerivableRow = { lineId: string; unit: Unit; kind: "sales" | "collection" | "coverage"; groupCode: string | null; sumOfGroup: string | null };
+
+async function activeDerivable(db: Db, companyId: string): Promise<DerivableRow[]> {
+  return db
+    .select({ lineId: s.targetLines.id, unit: s.targetLines.unit, kind: s.targetLines.kind, groupCode: s.targetLines.groupCode, sumOfGroup: s.targetLines.sumOfGroup })
+    .from(s.targetLines)
+    .where(and(eq(s.targetLines.companyId, companyId), eq(s.targetLines.active, true)))
+    .orderBy(asc(s.targetLines.id));
+}
+
+/** The company's active derived total lines (see `derivedParts`): never typed by the rep. */
+async function derivedLineIds(db: Db, companyId: string): Promise<Set<string>> {
+  const lines = await activeDerivable(db, companyId);
+  return new Set(lines.filter((l) => derivedParts(l, lines) !== null).map((l) => l.lineId));
+}
+
+/**
+ * Every derived total line of the close (the Kinza total) holds the sum of its group's stored
+ * amounts (the admin's where an upload set a size, the rep's otherwise), so a target or a
+ * commission component reading the total gets exactly 185 + 250 + 320 ml. A total an admin's upload
+ * set itself is never overwritten. A close none of whose size lines holds a figure keeps whatever
+ * total it had (an older day typed before the sizes existed is not erased). Used by the rep's save
+ * and by an admin's upload.
+ */
+export async function syncDerivedTotals(db: Db, companyId: string, closeId: string): Promise<void> {
+  const lines = await activeDerivable(db, companyId);
+  if (!lines.some((l) => derivedParts(l, lines) !== null)) return;
+  const stored = await db
+    .select({ lineId: s.closeLines.lineId, amount: s.closeLines.amount, source: s.closeLines.source })
+    .from(s.closeLines)
+    .where(and(eq(s.closeLines.closeId, closeId), eq(s.closeLines.companyId, companyId)));
+  const byLine = new Map(stored.map((r) => [r.lineId, r]));
+  const sums = derivedTotals(lines, new Map(stored.map((r) => [r.lineId, r.amount])));
+  // Line id order, like the other line writes (same lock order everywhere).
+  for (const [lineId, amount] of Object.entries(sums).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const row = byLine.get(lineId);
+    if (row?.source === "excel") continue;
+    if (row) {
+      if (row.amount !== amount) {
+        await db
+          .update(s.closeLines)
+          .set({ amount, updatedAt: new Date() })
+          .where(and(eq(s.closeLines.closeId, closeId), eq(s.closeLines.companyId, companyId), eq(s.closeLines.lineId, lineId)));
+      }
+    } else {
+      await db.insert(s.closeLines).values({ id: randomUUID(), companyId, closeId, lineId, amount });
+    }
+  }
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import { carriedFrom as latestCarried, monthKey, resolveTargets } from "@/domain/carry";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/db/client";
 import * as s from "@/db/schema";
@@ -14,6 +15,13 @@ export type TargetGrid = {
   lines: LineInfo[];
   /** Keyed by `${userId}|${lineId}`; a missing key means no target. */
   amounts: Record<string, number>;
+  /**
+   * Targets carried into the month from an earlier one (`resolveTargets`), for the cells the month
+   * has no target of its own: what the reps' screens use until the month's own are entered.
+   */
+  carried: Record<string, number>;
+  /** The latest month a target was carried from, or null when nothing is carried. */
+  carriedFrom: { year: number; month: number } | null;
 };
 
 export type TargetEntry = { userId: string; lineId: string; amount: number | null };
@@ -56,14 +64,29 @@ export async function getTargetGrid(ctx: Ctx, period: { year: number; month: num
       .orderBy(asc(s.users.name), asc(s.users.id)),
     loadLines(ctx),
     ctx.db
-      .select({ userId: s.targets.userId, lineId: s.targets.lineId, amount: s.targets.amount })
+      .select({ userId: s.targets.userId, lineId: s.targets.lineId, year: s.targets.year, month: s.targets.month, amount: s.targets.amount })
       .from(s.targets)
-      .where(and(eq(s.targets.companyId, ctx.companyId), eq(s.targets.year, period.year), eq(s.targets.month, period.month))),
+      .where(and(eq(s.targets.companyId, ctx.companyId), lte(sql`${s.targets.year} * 100 + ${s.targets.month}`, monthKey(period.year, period.month)))),
   ]);
+  const own = rows.filter((r) => r.year === period.year && r.month === period.month);
+  const active = new Set(lines.map((l) => l.lineId));
+  const carried: Record<string, number> = {};
+  let carriedFrom: { year: number; month: number } | null = null;
+  for (const rep of reps) {
+    const resolved = resolveTargets(rows.filter((r) => r.userId === rep.id), period.year, period.month, active);
+    for (const [lineId, t] of resolved) {
+      if (t.year === period.year && t.month === period.month) continue;
+      if (t.amount > 0) carried[targetKey(rep.id, lineId)] = t.amount;
+    }
+    const from = latestCarried(resolved, period.year, period.month);
+    if (from && (!carriedFrom || monthKey(from.year, from.month) > monthKey(carriedFrom.year, carriedFrom.month))) carriedFrom = from;
+  }
   return {
     reps,
     lines: lines.filter((l) => l.kind !== "coverage"),
-    amounts: Object.fromEntries(rows.map((r) => [targetKey(r.userId, r.lineId), r.amount])),
+    amounts: Object.fromEntries(own.map((r) => [targetKey(r.userId, r.lineId), r.amount])),
+    carried,
+    carriedFrom,
   };
 }
 

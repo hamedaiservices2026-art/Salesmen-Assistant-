@@ -31,6 +31,8 @@ export type HistoryDay = {
   /** Lines an admin's Excel upload set, with what the rep typed himself (null when nothing). */
   admin: Record<string, { amount: number; repAmount: number | null }>;
   cashToHandOver: number;
+  /** Whether the rep entered any money (false: a close with sales only; `cashToHandOver` is then 0, "not entered"). */
+  moneyEntered: boolean;
   /** Created by an admin's upload and not yet confirmed by the rep: an open day. */
   draft: boolean;
   /** The day's returns that have photos (not deleted), in return order; absent when none has any. */
@@ -173,6 +175,7 @@ export async function getHistoryDays(
       lines: byClose.get(c.id) ?? {},
       admin: adminByClose.get(c.id) ?? {},
       cashToHandOver: reconcile(c).cashToHandOver,
+      moneyEntered: c.moneyEntered,
       draft: c.status === "draft",
       ...(photos ? { returnPhotos: photos } : {}),
     };

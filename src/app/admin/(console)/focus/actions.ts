@@ -49,6 +49,8 @@ export async function saveFocusAction(_prev: FocusFormState, form: FormData): Pr
     startsOn: values.startsOn as FocusInput["startsOn"],
     endsOn: values.endsOn as FocusInput["endsOn"],
     repIds,
+    // The form always posts the switch (a hidden "0" before the checkbox): unticked means hidden.
+    showOnClose: form.has("showOnClose") ? form.getAll("showOnClose").includes("1") : undefined,
   });
   if (!result.ok) return { errors: result.errors, values, repIds };
   revalidatePath("/admin/focus");

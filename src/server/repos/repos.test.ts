@@ -214,6 +214,7 @@ describe("saveClose", () => {
       returns: full.returns.map((r) => ({ ...r, photos: [] })),
       admin: {},
       draft: false,
+      moneyEntered: true,
     });
     const view = await getMonthView(ahmed(), NOV);
     expect(view.focus.find((f) => f.id === "mango")!.achieved).toBe(135);
@@ -274,8 +275,8 @@ describe("getCommissionView", () => {
     expect(v.lines.map((l) => l.lineId)).toEqual(["bev", "food", "coll"]);
   });
 
-  it("returns empty evaluations when no scheme is published", async () => {
-    const v = await getCommissionView(ahmed(), { year: 2026, month: 12, today: "2026-12-01" });
+  it("returns empty evaluations when no scheme is published (none in force: before the first one)", async () => {
+    const v = await getCommissionView(ahmed(), { year: 2026, month: 10, today: "2026-10-31" });
     expect(v.scheme).toBeNull();
     expect(v.actual).toEqual({ total: 0, results: [] });
     expect(v.projected).toEqual({ total: 0, results: [] });
@@ -362,6 +363,7 @@ describe("history", () => {
       lines: { bev: 106, food: 790_000, coll: 1_900_000 },
       admin: {},
       draft: false,
+      moneyEntered: true,
       cashToHandOver: 474_000 + 1_900_000,
     });
     const other = await getHistoryDays(await otherRep(), 2026, 11);
@@ -498,8 +500,12 @@ describe("line createdOn and earlier-month closes", () => {
     expect(await saveClose(ahmed(), parsed.form, { today: TODAY })).toEqual({ ok: true });
     expect((await getClose(ahmed(), "2026-11-12"))!.lines).toMatchObject({ bev: 106, food: 790000 });
 
+    // On 13 Nov the line exists, but a collection line is money, which is optional on any day (a
+    // close with sales only); a sales line left blank is still required.
     data.set("date", "2026-11-13");
-    expect(parseCloseForm(data, inputs("2026-11-13"), [])).toEqual({ ok: false, errors: { "line.coll": "required" } });
+    expect(parseCloseForm(data, inputs("2026-11-13"), []).ok).toBe(true);
+    data.set("line.food", "");
+    expect(parseCloseForm(data, inputs("2026-11-13"), [])).toEqual({ ok: false, errors: { "line.food": "required" } });
   });
 
   it("emptying an optional rep line that has a stored value replaces it with 0 and collections follow", async () => {

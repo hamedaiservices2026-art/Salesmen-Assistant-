@@ -38,6 +38,11 @@ export type FormItem = {
   group?: { code: string; label: string };
   /** `250 ml`, shown with the line's name. */
   sizeLabel?: string;
+  /**
+   * A total that is the sum of a group (the Kinza total = 185 + 250 + 320 ml): never an input. It is
+   * shown read-only as that group's headline, live as the sizes are typed, and the server stores the sum.
+   */
+  derived?: { group: string };
 };
 
 const STOCK = ["loaded", "sold", "returned"];
@@ -128,7 +133,7 @@ export function CloseForm({
     router.push("/app");
   }, [state, userKey, date, router]);
 
-  const lines = lineItems.flatMap((it) => (it.line ? [{ ...it.line, field: it.name, optional: it.optional === true, adminAmount: it.adminAmount }] : []));
+  const lines = lineItems.flatMap((it) => (it.line ? [{ ...it.line, field: it.name, optional: it.optional === true, adminAmount: it.adminAmount, derived: it.derived !== undefined }] : []));
   const photoLines: MatchLine[] = lineItems.flatMap((it) =>
     it.line ? [{ code: it.line.code, unit: it.line.unit, kind: it.line.kind, groupCode: it.line.groupCode, sizeMl: it.line.sizeMl, packsPerCase: it.line.packsPerCase }] : [],
   );
@@ -195,7 +200,18 @@ export function CloseForm({
     if (storage) clearDraft(storage, userKey, date);
   }
 
+  // Errors the server sent back, minus the fields the rep has changed since: a field he fixed (or
+  // looked at and changed) loses its red line at once, and the banner goes once none is left.
+  const [edited, setEdited] = useState<{ for: CloseState; names: ReadonlySet<string> }>({ for: state, names: new Set() });
+  const editedNow = edited.for === state ? edited.names : new Set<string>();
+  const markEdited = (name: string) => {
+    if (state.errors[name] === undefined || editedNow.has(name)) return;
+    setEdited({ for: state, names: new Set(editedNow).add(name) });
+  };
+  const openErrors = Object.keys(state.errors).filter((k) => !editedNow.has(k));
+
   const err = (name: string) => {
+    if (editedNow.has(name)) return undefined;
     const code = state.errors[name];
     if (!code) return undefined;
     // Photo problems have their own copy (a return's photos field, or one photo by id).
@@ -215,10 +231,12 @@ export function CloseForm({
       ? collectionItems.reduce((sum, it) => sum + (it.adminAmount ?? parseAmount(v(it.name), "value") ?? 0), 0)
       : (parseAmount(v("collections"), "value") ?? 0);
   const salesItems = lineItems.filter((it) => !it.collection);
+  const derivedItems = salesItems.filter((it) => it.derived);
   // Sales lines in screen order, a category's lines kept together under its name with a live
   // subtotal (the sum of what its lines hold now; none when its lines use different units).
   const salesSegments: { group?: { code: string; label: string }; items: FormItem[]; total: string | null }[] = [];
   for (const it of salesItems) {
+    if (it.derived) continue;
     const seg = it.group ? salesSegments.find((g) => g.group?.code === it.group!.code) : salesSegments.at(-1)?.group === undefined ? salesSegments.at(-1) : undefined;
     if (seg) seg.items.push(it);
     else salesSegments.push({ ...(it.group ? { group: it.group } : {}), items: [it], total: null });
@@ -239,7 +257,7 @@ export function CloseForm({
   const stockOpen = STOCK.some((n) => (initial[n] ?? "") !== "" || state.errors[n] !== undefined);
 
   // What the rep still has to check, in the order the fields appear on screen.
-  const order = [...salesItems, ...moneyItems, ...focusItems, ...STOCK.map(stock)].map((it) => it.name);
+  const order = [...salesItems.filter((it) => !it.derived), ...moneyItems, ...focusItems, ...STOCK.map(stock)].map((it) => it.name);
   const marks = review?.marks ?? {};
   const reviewInput = { marks, filled: review?.filled ?? {}, current: values, acknowledged: acked, order };
   const dateMismatch = review?.dateMismatch === true;
@@ -278,6 +296,7 @@ export function CloseForm({
         value={values[it.name] ?? ""}
         onChange={(val) => {
           touched.current.add(it.name);
+          markEdited(it.name);
           setValues((s) => ({ ...s, [it.name]: val }));
         }}
         error={err(it.name)}
@@ -287,7 +306,7 @@ export function CloseForm({
         ackLabel={t("draft.ok")}
         ackAria={t("draft.okFor", { label: it.label })}
         onAcknowledge={() => acknowledge(it.name)}
-        missingNote={review?.missing.includes(it.name) && (values[it.name] ?? "").trim() === "" ? t("draft.notRead") : undefined}
+        missingNote={review?.missing.includes(it.name) && (values[it.name] ?? "").trim() === "" ? t(review.draft.report ? "draft.notInReport" : "draft.notRead") : undefined}
       />
     );
   };
@@ -353,7 +372,7 @@ export function CloseForm({
           <input type="hidden" name="date" value={date} />
           {review && <input type="hidden" name="draftId" value={review.draftId} />}
 
-          {Object.keys(state.errors).length > 0 && (
+          {openErrors.length > 0 && (
             <p role="alert" className="m-0 flex items-center gap-2 rounded-xl bg-alert-tint px-3.5 py-2.5 text-[13.5px] font-bold text-alert">
               <TriangleAlert aria-hidden="true" size={18} strokeWidth={2.2} className="shrink-0" />
               {err("date") ?? t("fixErrors")}
@@ -365,9 +384,26 @@ export function CloseForm({
               <h2 id="h-lines" className={heading}>
                 {t("linesTitle")}
               </h2>
-              {salesSegments.map((seg) =>
-                seg.group ? (
+              <p className="m-0 px-1 text-[13px] text-ink-2">{t("linesHint")}</p>
+              {salesSegments.map((seg) => {
+                const total = seg.group ? derivedItems.find((it) => it.derived!.group === seg.group!.code) : undefined;
+                return seg.group ? (
                   <div key={seg.group.code} className={card} role="group" aria-labelledby={`g-${seg.group.code}`}>
+                    {total ? (
+                      // The total line (the Kinza total) is this group's sum: shown here, read-only, never typed.
+                      <div id={`g-${seg.group.code}`} className="flex min-h-12 flex-col justify-center gap-0.5 border-b border-line-soft py-2">
+                        <p className="m-0 flex flex-wrap items-baseline justify-between gap-x-3 text-[15px] font-bold">
+                          <span>{total.label}</span>
+                          <span role="status" data-total={total.name} className="text-[16px] font-bold text-brand tabular-nums">
+                            <bdi dir="ltr">{total.adminAmount !== undefined ? formatAmount(total.adminAmount, total.line?.unit ?? "cases") : (seg.total ?? "0")}</bdi>{" "}
+                            <span className="text-[13px] font-medium">{total.unitLabel}</span>
+                          </span>
+                        </p>
+                        <p className="m-0 text-[12.5px] text-ink-2">
+                          {total.adminAmount !== undefined ? (total.notes ?? []).join(" · ") : t("derivedTotalNote", { group: seg.group.label })}
+                        </p>
+                      </div>
+                    ) : (
                     <p id={`g-${seg.group.code}`} className="m-0 flex min-h-11 flex-wrap items-center justify-between gap-x-3 border-b border-line-soft py-2 text-[14px] font-bold">
                       <span>{seg.group.label}</span>
                       {seg.total !== null && (
@@ -376,14 +412,15 @@ export function CloseForm({
                         </span>
                       )}
                     </p>
+                    )}
                     {seg.items.map((it) => field(it, undefined, it.sizeLabel && !it.label.includes(String(it.line?.sizeMl)) ? `${it.label} · ${it.sizeLabel}` : undefined))}
                   </div>
                 ) : (
                   <div key={`plain-${seg.items[0]!.name}`} className={card}>
                     {seg.items.map((it) => field(it))}
                   </div>
-                ),
-              )}
+                );
+              })}
             </section>
           )}
 
@@ -391,6 +428,7 @@ export function CloseForm({
             <h2 id="h-money" className={heading}>
               {t("moneyTitle")}
             </h2>
+            <p className="m-0 px-1 text-[13px] text-ink-2">{t("moneyHint")}</p>
             <div className={card}>{moneyItems.map((it) => field(it))}</div>
           </section>
 
@@ -399,6 +437,7 @@ export function CloseForm({
               <h2 id="h-focus" className={heading}>
                 {t("focusTitle")}
               </h2>
+              <p className="m-0 px-1 text-[13px] text-ink-2">{t("focusHint")}</p>
               <div className={card}>{focusItems.map((it) => field(it))}</div>
             </section>
           )}
@@ -428,6 +467,7 @@ export function CloseForm({
             currencyLabel={currencyLabel}
             stockUnitLabel={stockUnitLabel}
             collectionsNote={collectionItems.some((it) => it.adminAmount !== undefined) ? t("collectionsByAdmin") : undefined}
+            moneyEntered={moneyItems.some((it) => it.adminAmount !== undefined || v(it.name).trim() !== "")}
           />
 
           {/* Always mounted, so a screen reader announces the text when it appears. */}

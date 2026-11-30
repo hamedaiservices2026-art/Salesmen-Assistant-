@@ -43,7 +43,7 @@ describe("fillForm", () => {
       expect(f.values).toEqual({});
       expect(f.marks).toEqual({});
       expect(f.skippedAdmin).toEqual({});
-      expect(f.missing).toEqual(["line.bev", "line.food", "line.coll", "cashSales"]);
+      expect(f.missing).toEqual(["line.bev", "line.food"]);
     }
   });
 
@@ -84,7 +84,8 @@ describe("fillForm", () => {
   it("leaves a field the draft did not give empty and missing, never 0", () => {
     const f = fillForm(draftB, form());
     expect(f.missing).toContain("line.food");
-    expect(f.missing).toContain("line.coll");
+    // Money is optional (a close with sales only): a collection line is never missing.
+    expect(f.missing).not.toContain("line.coll");
     expect(f.values).toEqual({ "line.bev": "118", cashSales: "14800" });
     expect(Object.values(f.values)).not.toContain("0");
     expect("line.food" in f.values).toBe(false);
@@ -98,9 +99,17 @@ describe("fillForm", () => {
     expect(f.missing).not.toContain("cashSales");
   });
 
-  it("a touched required field left empty is missing", () => {
-    const f = fillForm(draftA, form({ touched: ["cashSales"], current: { cashSales: "  " } }));
-    expect(f.missing).toEqual(["cashSales"]);
+  it("a touched required field left empty is missing; money never is", () => {
+    const f = fillForm(draftA, form({ touched: ["line.bev", "cashSales"], current: { "line.bev": "  ", cashSales: "" } }));
+    expect(f.missing).toEqual(["line.bev"]);
+  });
+
+  it("a derived total line (the Kinza total) is never filled, marked or missing, whatever the draft read for it", () => {
+    const lines = [...formLines(), { lineId: "kinza", code: "kinza", unit: "cases" as const, kind: "sales" as const, field: "line.kinza", optional: false, derived: true }];
+    const f = fillForm(draftOf({ "line:kinza": field(105, 0.5), "line:bev": field(1) }), form({ lines }));
+    expect(f.values["line.kinza"]).toBeUndefined();
+    expect(f.marks["line.kinza"]).toBeUndefined();
+    expect(f.missing).not.toContain("line.kinza");
   });
 
   it("an untouched field with text is overwritten by the draft", () => {
@@ -113,8 +122,8 @@ describe("fillForm", () => {
     expect(f.missing).toEqual(["line.food"]);
   });
 
-  it("lists cashSales and every required line when the draft is empty, in form order", () => {
-    expect(fillForm(draftOf({}), form()).missing).toEqual(["line.bev", "line.food", "line.coll", "cashSales"]);
+  it("lists every required sales line when the draft is empty, in form order (money is optional)", () => {
+    expect(fillForm(draftOf({}), form()).missing).toEqual(["line.bev", "line.food"]);
   });
 
   it("maps a line key by code to the line's field name", () => {
@@ -149,7 +158,7 @@ describe("fillForm", () => {
     const f = fillForm(tampered, form());
     expect(f.values).toEqual({});
     expect(f.marks).toEqual({});
-    expect(f.missing).toEqual(["line.bev", "line.food", "line.coll", "cashSales"]);
+    expect(f.missing).toEqual(["line.bev", "line.food"]);
   });
 
   it("ignores draft keys that are not form fields, including prototype names", () => {
@@ -163,7 +172,7 @@ describe("fillForm", () => {
     const current = JSON.parse('{"__proto__":"x","cashSales":"1"}');
     const f = fillForm(draftOf({ "line:bev": field(3) }), { lines: formLines(), current, touched: new Set(["__proto__", "toString"]) });
     expect(f.values).toEqual({ "line.bev": "3" });
-    expect(f.missing).toEqual(["line.food", "line.coll"]);
+    expect(f.missing).toEqual(["line.food"]);
   });
 
   it("a low field is marked low; a 0 the draft really read fills 0", () => {

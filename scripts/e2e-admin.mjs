@@ -551,6 +551,41 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   check("a rep session gets no template file", tpl.status() >= 300 && !tplType.includes("spreadsheet"), "a redirect, no xlsx", `${tpl.status()} ${tplType}`);
   await goto(ahmed, "/admin/users");
   check("a rep session cannot read /admin/users", path(ahmed) !== "/admin/users", "redirected away", ahmed.url());
+
+  // ---- December: November's targets and scheme carry forward until December's are entered. ----
+  step("December: the pilot rep and admin see November's targets and scheme carried");
+  await stopServer();
+  const decBase = await startServer({ ...env, SETUP_TOKEN, APP_TODAY: "2026-12-02" });
+  const gotoDec = (page, p) => page.goto(`${decBase}${p}`, { waitUntil: "load" });
+  await gotoDec(rep, "/app");
+  let dec = await body(rep);
+  has("the rep's December home uses November's 1,000 target", dec, copy("home.ofTarget").split(" {unit}")[0].replace("{target}", "1,000"));
+  has("the rep is told the targets are carried", dec, copy("home.targetsCarried").split("{month}")[0].trim());
+  await gotoDec(rep, "/app/commission");
+  has("December's commission uses November's published scheme", await body(rep), "علب اختبار");
+  await gotoDec(admin, "/admin/targets?ym=2026-12");
+  has("the admin is told December's targets are carried from November", await body(admin), copy("admin.targets.carried").split("{month}")[0].trim());
+  const decCans = admin.locator('input[name^="c:"][name$="-cans"]');
+  check("the December cans cell starts from November's 1,000", /^1,?000$/.test(await decCans.inputValue()), "1000", await decCans.inputValue());
+  await decCans.fill("2000");
+  await admin.locator('form:has(input[name="ym"]) button[type="submit"]').click();
+  await admin.locator('[role="status"]', { hasText: /\d|واحد|تارجتين/ }).first().waitFor({ timeout: 20000 });
+  await gotoDec(rep, "/app");
+  dec = await body(rep);
+  has("once entered, December's own 2,000 target takes over", dec, copy("home.ofTarget").split(" {unit}")[0].replace("{target}", "2,000"));
+
+  step("January's scheme published ahead does not change December");
+  await gotoDec(admin, "/admin/schemes?ym=2027-01");
+  has("the January editor says it starts from the scheme in force", await body(admin), copy("admin.schemes.carried").split("{from}")[0].trim());
+  const janCard = admin.locator('section[id^="card-"]').first();
+  await janCard.locator('input[id$="-label-ar"]').fill("شرائح يناير");
+  await admin.getByRole("button", { name: copy("admin.schemes.publish.button"), exact: true }).click();
+  await admin.locator("dialog[open]").getByRole("button", { name: copy("admin.schemes.confirm.confirm"), exact: true }).click();
+  await admin.locator('[role="status"]', { hasText: copy("admin.schemes.publish.done").split("{version}")[0].trim() }).first().waitFor({ timeout: 20000 });
+  await gotoDec(rep, "/app/commission");
+  dec = await body(rep);
+  has("December still uses November's scheme", dec, "علب اختبار");
+  check("January's scheme is not used in December", !dec.includes("شرائح يناير"), "no January card", squash(dec));
 }
 
 async function cleanup() {

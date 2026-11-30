@@ -88,6 +88,8 @@ Production never loads the demo: it has accounts whose passwords would be public
 - Arabic is the default; Settings switches to English or Urdu.
 - A mid-month incentive created in `/admin/incentives` reaches each rep as an in-app notification (the bell on his home screen shows the unread count).
 - Review the free-tier terms of the database and hosting services before entering real customer data.
+- **New month (owner note).** From the 1st, each rep keeps working with last month's targets and the last published commission scheme until you enter the new ones: no admin work is needed on the 1st. `/admin/targets` for the new month says the targets are carried and shows them in the cells; change what differs and save, and the reps' screens switch to the new figures at once (a line you do not save keeps the carried target). `/admin/schemes` for the new month starts from the scheme in force; publish it when the new rules are known. Last month's bonuses (dated to that month) are not carried. Past months never change. A line named by the scheme in force cannot be turned off until a scheme without it is published for the current month. Mid-month incentives need the month's own published scheme.
+- **Close screen.** The Kinza total is the sum of the 185/250/320 ml lines and is never typed. Food must be entered (0 is fine). Money (cash, credit, collections, expenses) is optional: a close with sales only is confirmed and marked "money not entered", and the rep can add it later the same day. Focus items appear on the close screen only when you tick "show on the rep's close screen" on the item (off for existing items after this update).
 
 ## 6. Free tier and known limits
 

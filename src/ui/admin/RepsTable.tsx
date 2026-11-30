@@ -104,6 +104,9 @@ export async function RepsTable({
                           : r.lastClose === yesterday
                             ? t("lastClose.yesterday")
                             : dateFmt.format(new Date(`${r.lastClose}T00:00:00Z`))}
+                      {(r.moneyMissing ?? 0) > 0 && (
+                        <span className="mt-0.5 block text-[12.5px] font-normal text-ink-2">{t("moneyMissing", { count: r.moneyMissing ?? 0 })}</span>
+                      )}
                     </td>
                   </tr>
                 );

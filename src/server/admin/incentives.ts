@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as s from "@/db/schema";
 import type { ISODate } from "@/domain/calendar";
@@ -111,7 +111,8 @@ async function recipientsOf(tx: Db, ctx: Ctx, condition: Condition, period: { ye
     .selectDistinct({ id: s.users.id })
     .from(s.targets)
     .innerJoin(s.users, eq(s.users.id, s.targets.userId))
-    .where(and(eq(s.targets.companyId, ctx.companyId), eq(s.targets.year, period.year), eq(s.targets.month, period.month), ...base))
+    // A target of the month, or carried into it from an earlier month.
+    .where(and(eq(s.targets.companyId, ctx.companyId), lte(sql`${s.targets.year} * 100 + ${s.targets.month}`, period.year * 100 + period.month), ...base))
     .orderBy(asc(s.users.id));
   return rows.map((r) => r.id);
 }

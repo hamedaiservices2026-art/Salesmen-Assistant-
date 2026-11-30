@@ -9,11 +9,12 @@ export type FormFill = {
   marks: Record<string, "ai" | "low">;
   /** Admin-recorded line fields → what the draft read, formatted; never filled (R16). */
   skippedAdmin: Record<string, string>;
-  /** Required fields (`cashSales`, every non-optional line without an admin amount) still empty after the fill. */
+  /** Required fields (every non-optional sales line without an admin amount; money is optional) still empty after the fill. */
   missing: string[];
 };
 
-export type FormLine = DraftLine & { field: string; optional: boolean; adminAmount?: number };
+/** `derived`: a total line that is the sum of its group (the Kinza total): never filled, never missing. */
+export type FormLine = DraftLine & { field: string; optional: boolean; adminAmount?: number; derived?: boolean };
 
 /** A draft value fit for an input: a safe, non-negative integer within the unit's cap. The draft may come back from sessionStorage, so it is checked again. */
 function usable(f: DraftField | undefined, unit: Unit): f is DraftField {
@@ -58,7 +59,7 @@ export function fillForm(
 
   const seenCodes = new Set<string>();
   for (const l of form.lines) {
-    if (l.kind === "coverage" || l.unit === "outlets" || seenCodes.has(l.code)) continue;
+    if (l.kind === "coverage" || l.unit === "outlets" || l.derived || seenCodes.has(l.code)) continue;
     seenCodes.add(l.code);
     const f = read(lineKey(l.code));
     if (!usable(f, l.unit)) continue;
@@ -80,7 +81,7 @@ export function fillForm(
     if (usable(f, "cases")) fill(key, f, "cases");
   }
 
-  const required = [...form.lines.filter((l) => !l.optional && l.adminAmount === undefined && l.kind !== "coverage").map((l) => l.field), "cashSales"];
+  const required = form.lines.filter((l) => !l.optional && !l.derived && l.adminAmount === undefined && l.kind === "sales").map((l) => l.field);
   const missing = required.filter((name) => (own(values, name) || own(form.current, name)).trim() === "");
 
   return { values, marks, skippedAdmin, missing };

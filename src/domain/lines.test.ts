@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { casesFromPacks, groupName, groupTotals, isLineCode, lineName, lineShapeError, missingStandardLines, sizeLabel } from "./lines";
+import { casesFromPacks, derivedParts, derivedTotals, groupName, groupTotals, isLineCode, lineName, lineShapeError, missingStandardLines, sizeLabel } from "./lines";
 
 describe("lineShapeError", () => {
   it("rejects a collection line that is not in value", () =>
@@ -69,5 +69,41 @@ describe("groups and sizes", () => {
         { code: "snacks", active: true, kind: "sales", groupCode: "food", sizeMl: null },
       ]).map((l) => l.code),
     ).toEqual(["can320"]);
+  });
+});
+
+describe("derived total lines (the Kinza total = the sum of the beverage sizes)", () => {
+  const lines = [
+    { lineId: "kinza", unit: "cases" as const, kind: "sales" as const, groupCode: null, sumOfGroup: "beverage" },
+    { lineId: "c185", unit: "cases" as const, kind: "sales" as const, groupCode: "beverage", sumOfGroup: null },
+    { lineId: "c250", unit: "cases" as const, kind: "sales" as const, groupCode: "beverage", sumOfGroup: null },
+    { lineId: "c320", unit: "cases" as const, kind: "sales" as const, groupCode: "beverage", sumOfGroup: null },
+    { lineId: "food", unit: "cases" as const, kind: "sales" as const, groupCode: "food", sumOfGroup: null },
+  ];
+
+  it("names the size lines of a total line, and none for an ordinary line", () => {
+    expect(derivedParts(lines[0]!, lines)).toEqual(["c185", "c250", "c320"]);
+    expect(derivedParts(lines[1]!, lines)).toBeNull();
+    expect(derivedParts(lines[4]!, lines)).toBeNull();
+  });
+
+  it("a total line whose group has no lines (or only lines in another unit) stays an ordinary input", () => {
+    expect(derivedParts(lines[0]!, [lines[0]!, lines[4]!])).toBeNull();
+    expect(derivedParts(lines[0]!, [lines[0]!, { ...lines[1]!, unit: "value" as const }])).toBeNull();
+  });
+
+  it("sums the sizes: 74 + 31 + blank = 105", () => {
+    expect(derivedTotals(lines, { c250: 74, c320: 31 })).toEqual({ kinza: 105 });
+    expect(derivedTotals(lines, new Map([["c185", 1]]))).toEqual({ kinza: 1 });
+  });
+
+  it("gives nothing when no size holds a figure", () => {
+    expect(derivedTotals(lines, {})).toEqual({});
+  });
+
+  it("a total line is never counted inside a group subtotal", () => {
+    const withGroup = [{ ...lines[0]!, groupCode: "beverage" }, ...lines.slice(1)];
+    expect(groupTotals(withGroup, { kinza: 105, c250: 74, c320: 31 }).find((g) => g.groupCode === "beverage")?.total).toBe(105);
+    expect(derivedParts(withGroup[0]!, withGroup)).toEqual(["c185", "c250", "c320"]);
   });
 });

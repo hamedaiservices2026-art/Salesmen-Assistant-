@@ -49,6 +49,18 @@ async function snapshot() {
 /** A day after the published November scheme, so deactivating its lines is allowed. */
 const AFTER_NOV = "2026-12-05";
 
+/**
+ * A December day with December's own (empty) scheme published: the November scheme is no longer the
+ * one in force (it would be carried into December otherwise), so deactivating its lines is allowed.
+ */
+async function afterNov(): Promise<string> {
+  await db
+    .insert(s.schemes)
+    .values({ id: "dec-own", companyId: "demo-co", name: "Dec", year: 2026, month: 12, components: [], published: true, version: 1 })
+    .onConflictDoNothing();
+  return AFTER_NOV;
+}
+
 const input = (over: Partial<LineInput> = {}): LineInput => ({
   code: "newline",
   nameAr: "خط جديد",
@@ -202,7 +214,7 @@ describe("saveLine: edit", () => {
   it("a line in use can still change its order and be deactivated", async () => {
     const r = await saveLine(admin(), {
       id: "food", code: "food", nameAr: "أغذية", nameEn: "Food", nameUr: "غذا", unit: "value", kind: "sales", sort: 7, active: false,
-    }, { today: AFTER_NOV });
+    }, { today: await afterNov() });
     expect(r.ok).toBe(true);
     expect(await lineRow("food")).toMatchObject({ sort: 7, active: false });
   });
@@ -239,7 +251,7 @@ describe("saveLine: edit", () => {
 
 describe("setLineActive and moveLine", () => {
   it("deactivates and reactivates a line", async () => {
-    expect(await setLineActive(admin(), "coll", false, { today: AFTER_NOV })).toEqual({ ok: true });
+    expect(await setLineActive(admin(), "coll", false, { today: await afterNov() })).toEqual({ ok: true });
     expect((await lineRow("coll")).active).toBe(false);
     expect(await setLineActive(admin(), "coll", true)).toEqual({ ok: true });
     expect((await lineRow("coll")).active).toBe(true);
@@ -300,14 +312,14 @@ describe("what a rep sees", () => {
   });
 
   it("deactivating coll removes it from Ahmed's month view, the home still renders, and the commission view still evaluates", async () => {
-    await setLineActive(admin(), "coll", false, { today: AFTER_NOV });
+    await setLineActive(admin(), "coll", false, { today: await afterNov() });
     const view = await getMonthView(ahmed(), NOV);
     expect(view.lines.map((l) => l.lineId)).toEqual(["bev", "food"]);
     await expect(getCommissionView(ahmed(), NOV)).resolves.toBeDefined();
   });
 
   it("deactivating food removes it from Ahmed's month view", async () => {
-    await setLineActive(admin(), "food", false, { today: AFTER_NOV });
+    await setLineActive(admin(), "food", false, { today: await afterNov() });
     expect((await getMonthView(ahmed(), NOV)).lines.map((l) => l.lineId)).toEqual(["bev", "coll"]);
   });
 });
@@ -328,17 +340,21 @@ describe("R23: turning a line off does not rewrite money", () => {
     expect(await lineRow("coll")).toMatchObject({ active: true, nameEn: "Collection" });
   });
 
-  it("allowed once every scheme naming the line is in a past month, and reactivating is always allowed", async () => {
-    expect(await setLineActive(admin(), "coll", false, { today: AFTER_NOV })).toEqual({ ok: true });
+  it("refused in a later month while the scheme naming the line is the one carried into it", async () => {
+    expect(await setLineActive(admin(), "coll", false, { today: AFTER_NOV })).toEqual({ ok: false, error: "in_scheme" });
+  });
+
+  it("allowed once every scheme naming the line is in a past month (and not carried into this one), and reactivating is always allowed", async () => {
+    expect(await setLineActive(admin(), "coll", false, { today: await afterNov() })).toEqual({ ok: true });
     expect(await setLineActive(admin(), "coll", true, { today: IN_NOV })).toEqual({ ok: true });
   });
 
   it("an unpublished draft naming the line does not block", async () => {
     await db.insert(s.schemes).values({
-      id: "dec", companyId: "demo-co", name: "Dec", year: 2026, month: 12, components: [], published: false,
+      id: "dec", companyId: "demo-co", name: "Dec", year: 2026, month: 12, components: [], published: true, version: 1,
       draft: [{ id: "d", type: "tiered", label: "x", lineId: "food", tiers: [{ minPct: 80, pay: { kind: "fixed", amount: 1 } }] }],
     });
-    expect(await setLineActive(admin(), "food", false, { today: AFTER_NOV })).toEqual({ ok: true });
+    expect(await setLineActive(admin(), "food", false, { today: await afterNov() })).toEqual({ ok: true });
   });
 });
 
@@ -346,7 +362,7 @@ describe("B2: editing a line does not touch its order or active flag", () => {
   const edit = { id: "food", code: "food", nameAr: "أغذية", nameEn: "Food 2", nameUr: "غذا", unit: "value", kind: "sales" } as const;
 
   it("a save without sort/active leaves a deactivation made since the form opened, and the order", async () => {
-    await setLineActive(admin(), "food", false, { today: AFTER_NOV });
+    await setLineActive(admin(), "food", false, { today: await afterNov() });
     await moveLine(admin(), "food", "up");
     const before = await lineRow("food");
     expect(await saveLine(admin(), { ...edit })).toEqual({ ok: true, id: "food" });
@@ -389,5 +405,17 @@ describe("line groups, sizes and the standard lines", () => {
     for (const [size, packs] of [[185, null], [250, 5], [320, null]] as const) expect(lines.some((l) => l.sizeMl === size && l.groupCode === "beverage" && l.packsPerCase === packs)).toBe(true);
     expect(first.created).not.toContain("food"); // the demo already has a line coded food
     await expect(createStandardLines(ahmed())).rejects.toBeInstanceOf(Forbidden);
+  });
+});
+
+describe("a line that is the total of a category", () => {
+  it("is stored on a sales line, refused on another kind, and cleared with an empty value", async () => {
+    const ok = await saveLine(admin(), input({ code: "kinza", sumOfGroup: "beverage" }));
+    if (!ok.ok) throw new Error("setup");
+    expect((await listAllLines(admin())).find((l) => l.lineId === ok.id)?.sumOfGroup).toBe("beverage");
+    expect(await saveLine(admin(), input({ code: "coll2", kind: "collection", unit: "value", sumOfGroup: "beverage" }))).toEqual({ ok: false, errors: { sumOfGroup: "total_needs_sales" } });
+    expect(await saveLine(admin(), input({ code: "bad", sumOfGroup: "Not A Code!" }))).toEqual({ ok: false, errors: { sumOfGroup: "invalid" } });
+    expect((await saveLine(admin(), { ...input({ code: "kinza", sumOfGroup: "" }), id: ok.id })).ok).toBe(true);
+    expect((await listAllLines(admin())).find((l) => l.lineId === ok.id)?.sumOfGroup).toBeNull();
   });
 });

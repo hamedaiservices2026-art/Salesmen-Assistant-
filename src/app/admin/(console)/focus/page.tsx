@@ -94,6 +94,7 @@ export default async function FocusPage({ searchParams }: { searchParams: Promis
                   endsOn: editing.endsOn,
                   repIds: editing.repIds,
                   inScheme: editing.inScheme,
+                  showOnClose: editing.showOnClose,
                 }
               : null
           }
@@ -130,6 +131,9 @@ export default async function FocusPage({ searchParams }: { searchParams: Promis
                               {n}
                             </span>
                           ))}
+                        <span className={`mt-1 w-fit rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${i.showOnClose ? "bg-brand-tint text-brand" : "bg-canvas text-ink-2"}`}>
+                          {i.showOnClose ? t("onClose") : t("offClose")}
+                        </span>
                         {i.inScheme && (
                           <span className="mt-1 w-fit rounded-full bg-brand-tint px-2.5 py-0.5 text-[12px] font-semibold text-brand">{t("inScheme")}</span>
                         )}
