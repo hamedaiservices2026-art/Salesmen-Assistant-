@@ -83,7 +83,10 @@
       "سبت"
     ],
     "noLines": "لسه مفيش تارجت مرفوع ليك. تقدر تسجّل قفلة يومك عادي.",
-    "notificationsUnread": "الإشعارات، {count, plural, one {إشعار واحد جديد} two {إشعارين جدد} few {# إشعارات جديدة} other {# إشعار جديد}}"
+    "notificationsUnread": "الإشعارات، {count, plural, one {إشعار واحد جديد} two {إشعارين جدد} few {# إشعارات جديدة} other {# إشعار جديد}}",
+    "groupsLabel": "الفئات",
+    "groupToday": "النهارده {amount} {unit}",
+    "groupMonth": "الشهر {achieved} من {target} ({pct})"
   },
   "assistant": {
     "title": "المساعد",
@@ -900,6 +903,11 @@
           "form": "شاشة الأدمن",
           "excel": "رفع إكسل"
         }
+      },
+      "groups": {
+        "title": "أهداف الفئات · {month}",
+        "aside": "مجموع أهداف خطوط كل فئة، محسوب تلقائيًا",
+        "rep": "المندوب"
       }
     },
     "schemes": {

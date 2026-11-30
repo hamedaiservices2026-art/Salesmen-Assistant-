@@ -83,7 +83,10 @@
       "Sat"
     ],
     "noLines": "No targets have been uploaded for you yet. You can still record your day as usual.",
-    "notificationsUnread": "Notifications, {count, plural, one {# new} other {# new}}"
+    "notificationsUnread": "Notifications, {count, plural, one {# new} other {# new}}",
+    "groupsLabel": "Categories",
+    "groupToday": "Today {amount} {unit}",
+    "groupMonth": "Month {achieved} of {target} ({pct})"
   },
   "assistant": {
     "title": "Assistant",
@@ -900,6 +903,11 @@
           "form": "Admin form",
           "excel": "Excel upload"
         }
+      },
+      "groups": {
+        "title": "Category targets · {month}",
+        "aside": "The sum of each category's line targets, computed",
+        "rep": "Rep"
       }
     },
     "schemes": {

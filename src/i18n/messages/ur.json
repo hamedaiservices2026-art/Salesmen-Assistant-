@@ -83,7 +83,10 @@
       "ہفتہ"
     ],
     "noLines": "آپ کے لیے ابھی کوئی ہدف اپ لوڈ نہیں ہوا۔ آپ پھر بھی اپنا دن معمول کے مطابق درج کر سکتے ہیں۔",
-    "notificationsUnread": "اطلاعات، {count, plural, one {# نئی} other {# نئی}}"
+    "notificationsUnread": "اطلاعات، {count, plural, one {# نئی} other {# نئی}}",
+    "groupsLabel": "زمرے",
+    "groupToday": "آج {amount} {unit}",
+    "groupMonth": "مہینہ {achieved} از {target} ({pct})"
   },
   "assistant": {
     "title": "معاون",
@@ -900,6 +903,11 @@
           "form": "ایڈمن فارم",
           "excel": "ایکسل اپ لوڈ"
         }
+      },
+      "groups": {
+        "title": "زمرہ کے اہداف · {month}",
+        "aside": "ہر زمرے کی لائنوں کے اہداف کا جمع، خودکار",
+        "rep": "نمائندہ"
       }
     },
     "schemes": {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { lineName } from "@/domain/lines";
+import { groupName, groupTotals, lineName } from "@/domain/lines";
 import { formatAmount } from "@/domain/money";
 import type { Locale } from "@/i18n/config";
 import { getTargetGrid, listTargetChanges } from "@/server/admin/targets";
@@ -60,6 +60,12 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
       return [key, formatAmount(amount, unitOf.get(lineId) ?? "cases")];
     }),
   );
+  // Category targets per rep: the sum of each category's line targets (computed, never stored).
+  const groupRows = grid.reps.map((r) => {
+    const amounts = new Map(grid.lines.map((l) => [l.lineId, grid.amounts[`${r.id}|${l.lineId}`] ?? 0]));
+    return { rep: r, groups: groupTotals(grid.lines, amounts) };
+  });
+  const groupCols = groupRows[0]?.groups.map((g) => ({ code: g.groupCode, unit: g.unit })) ?? [];
   const prev = shiftMonth(period, -1);
   const next = shiftMonth(period, 1);
   const flip = "rtl:-scale-x-100";
@@ -100,6 +106,39 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
           <TargetGrid ym={formatYm(period)} columns={columns} rows={grid.reps} cells={cells} />
         )}
       </Card>
+      {groupCols.length > 0 && grid.reps.length > 0 && (
+        <Card title={t("groups.title", { month: monthName(period) })} aside={t("groups.aside")} className="overflow-hidden">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("groups.title", { month: monthName(period) })}>
+            <table className="w-full border-collapse text-[14px]">
+              <thead>
+                <tr className="border-y border-line text-[13px] text-ink-2">
+                  <th scope="col" className="px-4 py-2.5 text-start font-semibold">{t("groups.rep")}</th>
+                  {groupCols.map((g) => (
+                    <th key={g.code} scope="col" className="whitespace-nowrap px-4 py-2.5 text-start font-semibold">
+                      {groupName(g.code, locale)} ({unitLabel(tAll, g.unit, prefs.currency)})
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {groupRows.map(({ rep, groups }) => (
+                  <tr key={rep.id} className="border-b border-line last:border-b-0">
+                    <th scope="row" className="px-4 py-2.5 text-start font-semibold text-ink">{rep.name}</th>
+                    {groupCols.map((c) => {
+                      const g = groups.find((x) => x.groupCode === c.code);
+                      return (
+                        <td key={c.code} className="whitespace-nowrap px-4 py-2.5 tabular-nums text-ink">
+                          {g ? formatAmount(g.total, g.unit) : "—"}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
       <Card title={t("changes.title")} aside={t("changes.aside", { count: LOG_LIMIT })} className="overflow-hidden">
         {changes.length === 0 ? (
           <p className="m-0 px-5 pb-5 text-[14.5px] text-ink-2">{t("changes.empty")}</p>
