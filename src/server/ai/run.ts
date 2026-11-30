@@ -49,6 +49,9 @@ export type RunJob<T> = {
   audioMime?: AudioMime;
   /** An unusable reply (`invalid_output`) also gets the same provider's fallback model, once. */
   fallbackOnInvalid?: boolean;
+  /** A longer job (a full screen of report rows): its own per-call timeout and run cap, still within `deadlineAt`. */
+  callTimeoutMs?: number;
+  runCapMs?: number;
 };
 
 type Attempt<T> = { ok: true; value: T; usage: Usage } | { ok: false; code: AiErrorCode; retryAfterMs?: number };
@@ -143,7 +146,9 @@ export async function runAi<T>(job: RunJob<T>, deps: Partial<RunDeps> = {}): Pro
     // A deadlineAt that is not a finite number (NaN, ±Infinity) is ignored: the run's own
     // deadline still bounds it.
     const deadlineAt = Number.isFinite(job.deadlineAt) ? (job.deadlineAt as number) : Number.POSITIVE_INFINITY;
-    const deadline = Math.min(start + DEADLINE_MS, deadlineAt);
+    const cap = Number.isFinite(job.runCapMs) && (job.runCapMs as number) > 0 ? (job.runCapMs as number) : DEADLINE_MS;
+    const callTimeout = Number.isFinite(job.callTimeoutMs) && (job.callTimeoutMs as number) > 0 ? (job.callTimeoutMs as number) : CALL_TIMEOUT_MS;
+    const deadline = Math.min(start + cap, deadlineAt);
     const usable = job.providers.filter(
       (p) => p.modelFor(job.kind) !== null && (job.audioMime === undefined || p.acceptsAudio(job.audioMime)),
     );
@@ -163,7 +168,7 @@ export async function runAi<T>(job: RunJob<T>, deps: Partial<RunDeps> = {}): Pro
         }
         attempts++;
         lastProvider = p.name;
-        const a = await attempt(job, p, d.abortAfter(Math.min(CALL_TIMEOUT_MS, left)));
+        const a = await attempt(job, p, d.abortAfter(Math.min(callTimeout, left)));
         if (a.ok) {
           return { ok: true, value: a.value, provider: p.name, model, attempts, fallback, latencyMs: d.now() - start, usage: a.usage };
         }

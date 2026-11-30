@@ -5,6 +5,9 @@ import Link from "next/link";
 import { Camera, LoaderCircle, Mic, Pencil } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { DraftRead } from "@/domain/ai/draft-session";
+import type { CloseDraft } from "@/domain/ai/draft";
+import { combinePhotoDrafts } from "@/domain/ai/photo-merge";
+import { MAX_PHOTOS, type MatchLine } from "@/domain/ai/report-rows";
 import { AiNoticeSheet } from "@/ui/components/AiNotice";
 import { AiUnavailable, type AiUnavailableReason } from "@/ui/components/AiUnavailable";
 import { VoiceRecorder } from "@/ui/components/VoiceRecorder";
@@ -15,6 +18,11 @@ import { westernDigits } from "@/domain/digits";
 export type AiStatus = { available: boolean; reason: AiUnavailableReason | null };
 
 type Mode = "type" | "photo" | "voice";
+
+/** A refusal that would refuse every other photo too: stop reading the rest. */
+const STOP_ALL: ReadonlySet<string> = new Set(["unauthorized", "quota", "rate_limited", "disabled", "company_off", "no_provider", "bad_date", "not_selling_day", "busy", "bad_request"]);
+const altButton =
+  "inline-flex min-h-11 items-center justify-center rounded-[10px] border border-alert bg-white px-4 text-[14px] font-bold text-alert focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 const base = "flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 const pressed = `${base} border-2 border-brand bg-brand-tint font-bold text-brand disabled:opacity-60`;
@@ -31,6 +39,7 @@ export function CloseMethods({
   vision,
   stt,
   noticeVersion,
+  photoLines,
   onRead,
   onBusy,
 }: {
@@ -38,6 +47,8 @@ export function CloseMethods({
   vision: AiStatus;
   stt: AiStatus;
   noticeVersion: number;
+  /** The daily lines as the report-row matcher knows them (to merge several photos into one draft). */
+  photoLines: MatchLine[];
   onRead: (read: DraftRead) => void;
   /** Whether a read is in flight (the form holds its confirm button meanwhile). */
   onBusy?: (reading: boolean) => void;
@@ -52,6 +63,9 @@ export function CloseMethods({
   // The last recording, kept until it has been read (so a failed send can be tried again without recording again).
   const [lastAudio, setLastAudio] = useState<{ blob: Blob; cut?: CutReason } | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
+  // Several photos: which one is being read, how many could not be, and whether some were left out.
+  const [progress, setProgress] = useState<{ at: number; of: number } | null>(null);
+  const [photoNote, setPhotoNote] = useState<{ failed: number; tooMany: boolean } | null>(null);
   const request = useRef<AbortController | null>(null);
 
   useEffect(
@@ -121,6 +135,65 @@ export function CloseMethods({
     } else if (r.reason !== "cancelled") setFailure({ kind, reason: r.reason, ...(r.transcript ? { transcript: r.transcript } : {}) });
   }
 
+  /**
+   * Reads 1 to 6 photos of the report, one request each (each counts once against the AI quota),
+   * in the order chosen, then merges them into ONE draft (`combinePhotoDrafts`: an overlapping row
+   * kept once, Pack rows converted, sums per line). A photo that cannot be read is left out and
+   * said so; a refusal that would refuse the others too (quota, sign-in, the day) stops at once.
+   */
+  async function sendPhotos(files: File[]) {
+    cancelRequest();
+    const ctl = new AbortController();
+    request.current = ctl;
+    const chosen = files.slice(0, MAX_PHOTOS);
+    setBusy("photo");
+    setFailure(null);
+    setPhotoNote(null);
+    const drafts: CloseDraft[] = [];
+    let draftId: string | null = null;
+    const failed: string[] = [];
+    for (const [i, file] of chosen.entries()) {
+      setProgress({ at: i + 1, of: chosen.length });
+      let body: Blob;
+      try {
+        body = await downscalePhoto(file);
+      } catch {
+        failed.push("unreadable");
+        continue;
+      }
+      if (ctl.signal.aborted || request.current !== ctl) return;
+      const r = await readFromAi("photo", date, body, { signal: ctl.signal });
+      if (request.current !== ctl) return;
+      if (r.ok) {
+        drafts.push(r.draft);
+        draftId = r.draftId;
+        continue;
+      }
+      if (r.reason === "cancelled") return;
+      if (r.reason === "no_notice") {
+        request.current = null;
+        setBusy(null);
+        setProgress(null);
+        setMode("type");
+        setNoticeOpen(true);
+        return;
+      }
+      failed.push(r.reason);
+      if (STOP_ALL.has(r.reason)) break;
+    }
+    request.current = null;
+    setBusy(null);
+    setProgress(null);
+    const combined = combinePhotoDrafts(drafts, photoLines);
+    if (!combined || draftId === null) {
+      setFailure({ kind: "photo", reason: failed[0] ?? "unreadable" });
+      return;
+    }
+    const missed = chosen.length - drafts.length;
+    if (missed > 0 || files.length > MAX_PHOTOS) setPhotoNote({ failed: missed, tooMany: files.length > MAX_PHOTOS });
+    onRead({ draft: combined, draftId });
+  }
+
   function onPhoto() {
     if (!allowed(vision)) return;
     photoInput.current?.click();
@@ -140,6 +213,7 @@ export function CloseMethods({
     cancelRequest();
     setLastAudio(null);
     setFailure(null);
+    setPhotoNote(null);
     setUnavailable(null);
     setMode("type");
   }
@@ -166,19 +240,27 @@ export function CloseMethods({
         ref={photoInput}
         type="file"
         accept="image/*"
+        multiple
         className="sr-only"
         tabIndex={-1}
         aria-hidden="true"
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (!file) return;
+          if (files.length === 0) return;
           setMode("photo");
-          void send("photo", () => downscalePhoto(file));
+          void sendPhotos(files);
         }}
       />
 
       <AiUnavailable reason={unavailable} />
+      {vision.available && mode !== "voice" && <p className="m-0 text-[13px] text-ink-2">{t("photoHint")}</p>}
+      {photoNote && (
+        <div role="status" className="rounded-xl bg-alert-tint px-3.5 py-2.5 text-[13.5px] font-semibold text-alert">
+          {photoNote.failed > 0 && <p className="m-0">{t("read.partial", { count: photoNote.failed })}</p>}
+          {photoNote.tooMany && <p className="m-0">{t("read.tooMany")}</p>}
+        </div>
+      )}
 
       {mode === "voice" && busy !== "voice" && <VoiceRecorder
           disabled={busy !== null}
@@ -193,7 +275,7 @@ export function CloseMethods({
         {busy && (
           <p className="m-0 flex items-center gap-2.5 rounded-xl border border-line bg-white px-4 py-3 text-[14px] font-medium text-ink">
             <LoaderCircle aria-hidden="true" size={20} strokeWidth={2} className="shrink-0 animate-spin text-brand" />
-            {busy === "photo" ? t("draft.reading") : t("draft.listening")}
+            {busy === "photo" ? (progress && progress.of > 1 ? t("draft.readingOf", progress) : t("draft.reading")) : t("draft.listening")}
           </p>
         )}
       </div>
@@ -210,6 +292,18 @@ export function CloseMethods({
             >
               {t("voice.retry")}
             </button>
+          )}
+          {failure.kind === "photo" && !STOP_ALL.has(failure.reason) && (
+            <div className="flex flex-wrap gap-2">
+              {stt.available && (
+                <button type="button" onClick={onVoice} className={altButton}>
+                  {t("read.useVoice")}
+                </button>
+              )}
+              <button type="button" onClick={onType} className={altButton}>
+                {t("read.useType")}
+              </button>
+            </div>
           )}
           {failure.reason === "unauthorized" && (
             <Link href="/signin" className="inline-flex min-h-11 items-center self-start text-[14px] font-bold text-alert underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">

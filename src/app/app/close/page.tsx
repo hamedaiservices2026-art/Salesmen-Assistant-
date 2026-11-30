@@ -6,7 +6,7 @@ import { formatAmount, inputValue, type Unit } from "@/domain/money";
 import { requireCtx } from "@/server/auth/guard";
 import { getCompanyPrefs } from "@/server/repos/company";
 import { focusName } from "@/domain/focus";
-import { isDailyLine, lineName as localLineName } from "@/domain/lines";
+import { groupName, isDailyLine, lineName as localLineName, sizeLabel } from "@/domain/lines";
 import type { Locale } from "@/i18n/config";
 import { unitLabel as labelFor } from "@/ui/unit-label";
 import { AI_NOTICE_VERSION } from "@/server/ai/availability";
@@ -103,7 +103,9 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
     optional: isOptionalLine(l.createdOn, date),
     notes: adminNotes(l.lineId, l.unit),
     adminAmount: saved?.admin[l.lineId]?.amount,
-    line: { lineId: l.lineId, code: l.code, unit: l.unit, kind: l.kind },
+    line: { lineId: l.lineId, code: l.code, unit: l.unit, kind: l.kind, groupCode: l.groupCode, sizeMl: l.sizeMl, packsPerCase: l.packsPerCase },
+    group: l.groupCode ? { code: l.groupCode, label: groupName(l.groupCode, locale as Locale) } : undefined,
+    sizeLabel: sizeLabel(l.sizeMl) ?? undefined,
   }));
   const contextKey = draftContextKey(
     dailyLines.map((l) => ({ lineId: l.lineId, code: l.code, unit: l.unit, kind: l.kind })),

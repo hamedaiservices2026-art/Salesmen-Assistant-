@@ -291,7 +291,8 @@
       "cutHidden": "The recording stopped when you left the page, so the last number may be incomplete. Check it.",
       "cutEnded": "The recording was stopped by the device, so the last number may be incomplete. Check it.",
       "dateOk": "The date is right",
-      "dateNeedsOk": "Check the report's date before confirming"
+      "dateNeedsOk": "Check the report's date before confirming",
+      "readingOf": "Reading photo {at} of {of}…"
     },
     "voice": {
       "start": "Tap and start talking",
@@ -329,8 +330,31 @@
       },
       "signIn": "Sign in",
       "useVoice": "Use voice",
-      "useType": "Type it"
-    }
+      "useType": "Type it",
+      "partial": "{count, plural, one {# photo} other {# photos}} could not be read; the rest were. Retake it if rows are missing.",
+      "tooMany": "Only the first 6 photos are read."
+    },
+    "rows": {
+      "title": "Rows read: {count} from {photos, plural, =1 {1 photo} other {# photos}}",
+      "qtyCarton": "{qty} cartons",
+      "qtyPack": "{qty} packs",
+      "value": "value {value}",
+      "seenTwice": "in two photos, counted once",
+      "conflict": "also read as {other}, check it",
+      "chooseLine": "Which line does this count on? Choose:",
+      "countsOn": "Counts on",
+      "pick": "Choose a line",
+      "skip": "Do not count it",
+      "warn": {
+        "qty": "The rows read add up to {rows} but the screen's total quantity is {footer}. A row may be missing or misread: check.",
+        "value": "The values read add up to {rows} but the screen's total value is {footer}. Check the rows.",
+        "unmatched": "{count, plural, one {# row has} other {# rows have}} no line yet. Choose a line or \"Do not count it\" below.",
+        "conflict": "{count, plural, one {# item was} other {# items were}} read with two different quantities. Check the figure.",
+        "remainder": "{line}: {packs} packs do not make a whole case ({ppc} packs per case), so it was rounded to the nearest case. Change it if needed."
+      }
+    },
+    "groupTotal": "{group} total: {amount} {unit}",
+    "photoHint": "You can choose up to 6 photos of the sales screen (the last row of one photo may repeat in the next)."
   },
   "commission": {
     "title": "Commission",

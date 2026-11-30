@@ -19,6 +19,10 @@ export type LineView = {
   kind: LineKind;
   /** The date the line was created (company time zone); a close dated earlier does not need it. */
   createdOn: ISODate;
+  /** Category, package size and packs per case (see `LineInfo`). */
+  groupCode: string | null;
+  sizeMl: number | null;
+  packsPerCase: number;
   target: number;
   achieved: number;
   pace: ReturnType<typeof computePace>;

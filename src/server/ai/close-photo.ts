@@ -33,6 +33,8 @@ export const CLOSE_PHOTO_MAX_BODY = PHOTO_MAX_BYTES + 65_536;
 export const CLOSE_PHOTO_BUDGET_MS = 50_000;
 /** Below this much time left, no provider is called (the photo is refused as `failed`). */
 const MIN_PROVIDER_MS = 5_000;
+export const PHOTO_CALL_TIMEOUT_MS = 20_000;
+export const PHOTO_RUN_CAP_MS = 44_000;
 /** A full screen of item rows (up to about 20 rows of long Arabic names) needs room. */
 const MAX_OUTPUT_TOKENS = 4_000;
 
@@ -168,6 +170,10 @@ export async function draftFromPhoto(ctx: Ctx, input: { date: ISODate; bytes: Ui
             problem = p;
           }),
         fallbackOnInvalid: true,
+        // A screen of 15 to 20 rows takes a model longer than a short answer; the route's own
+        // deadline (`deadlineAt`, inside the 60 s function limit) still bounds the whole run.
+        callTimeoutMs: PHOTO_CALL_TIMEOUT_MS,
+        runCapMs: PHOTO_RUN_CAP_MS,
       },
       { now, config, providers: opts.providers, deps: opts.deps, deadlineAt },
     );

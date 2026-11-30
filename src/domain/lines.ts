@@ -97,7 +97,7 @@ export function groupTotals(
     g.target += read(targets, l.lineId);
     out.set(l.groupCode, g);
   }
-  return [...out.values()].filter((g) => !g.mixed && g.lineIds.length > 0).map(({ mixed: _mixed, ...g }) => g);
+  return [...out.values()].filter((g) => !g.mixed && g.lineIds.length > 0).map((g) => ({ groupCode: g.groupCode, unit: g.unit, lineIds: g.lineIds, total: g.total, target: g.target }));
 }
 
 /** Exact cases from cartons and packs: whole cases, the packs left over, and the case count rounded half up (what a whole-case figure can hold). */

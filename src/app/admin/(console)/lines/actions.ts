@@ -79,7 +79,7 @@ export async function moveLineAction(_prev: LineRowState, form: FormData): Promi
 
 export type StandardLinesState = { created?: number; done?: boolean };
 
-export async function createStandardLinesAction(_prev: StandardLinesState): Promise<StandardLinesState> {
+export async function createStandardLinesAction(): Promise<StandardLinesState> {
   const ctx = await requireRole(["admin"]);
   const { created } = await createStandardLines(ctx);
   revalidatePath("/admin/lines");

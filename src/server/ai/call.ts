@@ -19,6 +19,9 @@ export type AiCallSpec<T> = {
   topic?: string | null;
   /** An unusable reply also gets the provider's fallback model (vision: a misread photo may read on another model). */
   fallbackOnInvalid?: boolean;
+  /** See `RunJob`: a longer per-call timeout and run cap for a job that needs them. */
+  callTimeoutMs?: number;
+  runCapMs?: number;
   /** For an stt job: providers that refuse this recording are skipped (R48). */
   audioMime?: AudioMime;
 };
@@ -115,7 +118,7 @@ export async function aiCall<T>(
   try {
     const providers = providersFor;
     r = await runAi(
-      { kind, providers, call: spec.call, parse: spec.parse, deadlineAt: opts.deadlineAt, audioMime: spec.audioMime, fallbackOnInvalid: spec.fallbackOnInvalid },
+      { kind, providers, call: spec.call, parse: spec.parse, deadlineAt: opts.deadlineAt, audioMime: spec.audioMime, fallbackOnInvalid: spec.fallbackOnInvalid, callTimeoutMs: spec.callTimeoutMs, runCapMs: spec.runCapMs },
       opts.deps,
     );
     row = {

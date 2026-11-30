@@ -12,7 +12,10 @@ import { DraftBanner } from "@/ui/components/DraftBanner";
 import { PrimaryButton } from "@/ui/components/PrimaryButton";
 import { ReconciliationPanel } from "@/ui/components/ReconciliationPanel";
 import { ReturnsEditor, type ReturnRow } from "@/ui/components/ReturnsEditor";
-import { parseAmount, type Unit } from "@/domain/money";
+import { formatAmount, parseAmount, type Unit } from "@/domain/money";
+import { assignRow } from "@/domain/ai/photo-merge";
+import { lineFigures, reportWarnings, type MatchLine } from "@/domain/ai/report-rows";
+import { ReportRows } from "@/ui/components/ReportRows";
 import { saveCloseAction, type CloseState } from "./actions";
 import { CloseMethods, type AiStatus } from "./close-methods";
 import { clearDraft, loadDraft, saveDraft } from "@/ui/draft-store";
@@ -29,8 +32,12 @@ export type FormItem = {
   notes?: string[];
   /** The admin's stored amount (minor units) for a line an upload set; it, not the typed value, counts. */
   adminAmount?: number;
-  /** A daily line: what a draft is matched against (the code) and read in (the unit). */
-  line?: { lineId: string; code: string; unit: Unit; kind: LineKind };
+  /** A daily line: what a draft is matched against (the code) and read in (the unit), and how report rows reach it. */
+  line?: { lineId: string; code: string; unit: Unit; kind: LineKind; groupCode: string | null; sizeMl: number | null; packsPerCase: number };
+  /** The line's category, for the grouped list and its live subtotal. */
+  group?: { code: string; label: string };
+  /** `250 ml`, shown with the line's name. */
+  sizeLabel?: string;
 };
 
 const STOCK = ["loaded", "sold", "returned"];
@@ -122,6 +129,11 @@ export function CloseForm({
   }, [state, userKey, date, router]);
 
   const lines = lineItems.flatMap((it) => (it.line ? [{ ...it.line, field: it.name, optional: it.optional === true, adminAmount: it.adminAmount }] : []));
+  const photoLines: MatchLine[] = lineItems.flatMap((it) =>
+    it.line ? [{ code: it.line.code, unit: it.line.unit, kind: it.line.kind, groupCode: it.line.groupCode, sizeMl: it.line.sizeMl, packsPerCase: it.line.packsPerCase }] : [],
+  );
+  const labelOfCode = (code: string) => lineItems.find((it) => it.line?.code === code)?.label ?? code;
+  const rowLineOptions = lineItems.flatMap((it) => (it.line && it.line.kind === "sales" ? [{ code: it.line.code, label: it.sizeLabel && !it.label.includes(String(it.line.sizeMl)) ? `${it.label} · ${it.sizeLabel}` : it.label }] : []));
 
   /** Puts a draft into the form: only fields the rep has not touched or acknowledged are filled, and the rest of the form stays as it is. */
   function apply(read: DraftRead) {
@@ -202,6 +214,22 @@ export function CloseForm({
       ? collectionItems.reduce((sum, it) => sum + (it.adminAmount ?? parseAmount(v(it.name), "value") ?? 0), 0)
       : (parseAmount(v("collections"), "value") ?? 0);
   const salesItems = lineItems.filter((it) => !it.collection);
+  // Sales lines in screen order, a category's lines kept together under its name with a live
+  // subtotal (the sum of what its lines hold now; none when its lines use different units).
+  const salesSegments: { group?: { code: string; label: string }; items: FormItem[]; total: string | null }[] = [];
+  for (const it of salesItems) {
+    const seg = it.group ? salesSegments.find((g) => g.group?.code === it.group!.code) : salesSegments.at(-1)?.group === undefined ? salesSegments.at(-1) : undefined;
+    if (seg) seg.items.push(it);
+    else salesSegments.push({ ...(it.group ? { group: it.group } : {}), items: [it], total: null });
+  }
+  for (const seg of salesSegments) {
+    if (!seg.group) continue;
+    const units = new Set(seg.items.map((it) => it.line?.unit));
+    const unit = seg.items[0]?.line?.unit;
+    if (units.size !== 1 || !unit) continue;
+    const sum = seg.items.reduce((n, it) => n + (it.adminAmount ?? parseAmount(v(it.name), unit) ?? 0), 0);
+    seg.total = formatAmount(sum, unit);
+  }
   // Collection lines sit among the money fields (cash, credit, collected, expenses), not under "sell today".
   const moneyItems: FormItem[] =
     collectionItems.length > 0
@@ -233,11 +261,11 @@ export function CloseForm({
     next?.focus();
   }, [acked]);
 
-  const field = (it: FormItem, unitLabel: string | undefined = it.unitLabel) => {
+  const field = (it: FormItem, unitLabel: string | undefined = it.unitLabel, shownLabel: string = it.label) => {
     const shown = fieldReview(it.name, reviewInput);
     const was = review && shown !== null ? review.replaced[it.name] : undefined;
     const read = review?.skippedAdmin[it.name];
-    const label = it.optional ? t("optionalLabel", { label: it.label }) : it.label;
+    const label = it.optional ? t("optionalLabel", { label: shownLabel }) : shownLabel;
     const notes = [...(it.notes ?? []), ...(was !== undefined ? [t("draft.was", { value: was })] : []), ...(read !== undefined ? [t(review?.draft.source === "voice" ? "draft.voiceRead" : "draft.photoRead", { amount: `${read} ${it.unitLabel}` })] : [])];
     return (
       <AmountField
@@ -268,7 +296,7 @@ export function CloseForm({
 
   return (
     <>
-      <CloseMethods date={date} vision={vision} stt={stt} noticeVersion={noticeVersion} onRead={apply} onBusy={setReading} />
+      <CloseMethods date={date} vision={vision} stt={stt} noticeVersion={noticeVersion} photoLines={photoLines} onRead={apply} onBusy={setReading} />
       <main className="flex flex-1 flex-col gap-3 px-5 pb-4 pt-3">
         {review && (
           <DraftBanner
@@ -283,6 +311,19 @@ export function CloseForm({
             changesLost={changesLost}
             dateAcknowledged={dateOkFor === review.draftId}
             onAcknowledgeDate={() => setDateOkFor(review.draftId)}
+          />
+        )}
+        {review?.draft.report && (
+          <ReportRows
+            report={review.draft.report}
+            warnings={reportWarnings(review.draft.report, lineFigures(review.draft.report.rows, photoLines))}
+            lines={rowLineOptions}
+            lineLabel={labelOfCode}
+            onAssign={(index, code) => {
+              const r = latest.current.review;
+              if (!r) return;
+              apply({ draft: assignRow(r.draft, index, code, photoLines), draftId: r.draftId, ...(r.transcript ? { transcript: r.transcript } : {}) });
+            }}
           />
         )}
         <form
@@ -313,7 +354,25 @@ export function CloseForm({
               <h2 id="h-lines" className={heading}>
                 {t("linesTitle")}
               </h2>
-              <div className={card}>{salesItems.map((it) => field(it))}</div>
+              {salesSegments.map((seg) =>
+                seg.group ? (
+                  <div key={seg.group.code} className={card} role="group" aria-labelledby={`g-${seg.group.code}`}>
+                    <p id={`g-${seg.group.code}`} className="m-0 flex min-h-11 flex-wrap items-center justify-between gap-x-3 border-b border-line-soft py-2 text-[14px] font-bold">
+                      <span>{seg.group.label}</span>
+                      {seg.total !== null && (
+                        <span role="status" className="text-[13.5px] font-semibold text-ink-2">
+                          {t("groupTotal", { group: seg.group.label, amount: seg.total, unit: seg.items[0]!.unitLabel })}
+                        </span>
+                      )}
+                    </p>
+                    {seg.items.map((it) => field(it, undefined, it.sizeLabel && !it.label.includes(String(it.line?.sizeMl)) ? `${it.label} · ${it.sizeLabel}` : undefined))}
+                  </div>
+                ) : (
+                  <div key={`plain-${seg.items[0]!.name}`} className={card}>
+                    {seg.items.map((it) => field(it))}
+                  </div>
+                ),
+              )}
             </section>
           )}
 
