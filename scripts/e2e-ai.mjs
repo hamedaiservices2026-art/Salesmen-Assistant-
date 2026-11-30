@@ -37,6 +37,11 @@ const copy = (key) => {
 
 const FIXTURE_640 = fileURLToPath(new URL("./fixtures/report-640.jpg", import.meta.url));
 const FIXTURE_641 = fileURLToPath(new URL("./fixtures/report-641.jpg", import.meta.url));
+// The fake reads these as the two SalesBuzz photos of one day (the second starts with the last row
+// of the first, and ends with two Pack rows) and a photo too blurred to read (see fake.ts).
+const SB_TOP = fileURLToPath(new URL("./fixtures/report-643.jpg", import.meta.url));
+const SB_BOTTOM = fileURLToPath(new URL("./fixtures/report-644.jpg", import.meta.url));
+const SB_BLURRY = fileURLToPath(new URL("./fixtures/report-645.jpg", import.meta.url));
 
 // Local-only sample credentials of the demo seed (see src/db/seed.ts); never a real database.
 const DEMO_ADMIN = { email: "admin@demo.test", password: "demo-admin-2026" };
@@ -581,6 +586,36 @@ async function main() {
   await goto(other, `/app/close?date=${TODAY}`);
   await other.getByRole("group", { name: copy("close.methodLabel") }).getByRole("button", { name: copy("close.methodPhoto") }).click();
   has("the other company's photo button shows the unavailable line", await body(other), copy("ai.unavailable.company_off"));
+
+  // ---- Step 11: the standard size lines, then one report in three photos. ----
+  step("11. Admin: standard lines; Ahmed: a SalesBuzz report in three photos (overlap, packs, one blurred)");
+  await goto(demo, "/admin/lines");
+  const standard = demo.getByRole("button", { name: copy("admin.lines.standard.button"), exact: true });
+  await standard.click();
+  // Once the lines exist the card (and its button) goes away.
+  await standard.waitFor({ state: "detached", timeout: 20000 });
+  await goto(demo, "/admin/lines");
+  text = await body(demo);
+  has("the lines list shows the 250 ml size", text, "250 ml");
+  lacks("the standard-lines card is gone once they exist", text, copy("admin.lines.standard.button"));
+  await goto(ahmed, `/app/close?date=${TODAY}`);
+  {
+    const [chooser] = await Promise.all([ahmed.waitForEvent("filechooser", { timeout: 15000 }), photoButton.click()]);
+    await chooser.setFiles([SB_TOP, SB_BOTTOM, SB_BLURRY]);
+    await ahmed.locator('input[name="draftId"]').waitFor({ state: "attached", timeout: 60000 });
+  }
+  check("250 ml is 73 cartons + 4 packs, rounded to 74 cases", (await value(ahmed, "line.demo-co-can250")) === "74", "74", await value(ahmed, "line.demo-co-can250"));
+  check("320 ml is 31 cases: the overlapping row counted once", (await value(ahmed, "line.demo-co-can320")) === "31", "31", await value(ahmed, "line.demo-co-can320"));
+  check("185 ml was not on the report", (await value(ahmed, "line.demo-co-can185")) === "", "empty", await value(ahmed, "line.demo-co-can185"));
+  await ahmed.locator("summary#h-rows").click();
+  text = await body(ahmed);
+  has("the rows list shows the two Pack rows", text, copy("close.rows.qtyPack").replace("{qty}", "2"));
+  has("the overlapping row says it was counted once", text, copy("close.rows.seenTwice"));
+  has("the leftover packs are flagged", text, copy("close.rows.warn.remainder").replace("{line}: ", "").replace("{packs}", "4").split(" (")[0]);
+  has("the blurred photo is reported, the rest read", text, copy("close.read.partial").replace("{count}", "1"));
+  has("the beverage subtotal adds the sizes", text, copy("close.groupTotal").replace("{group}", "مشروبات").replace("{amount}", "105").split(" {unit}")[0]);
+  lacks("no footer warning: the rows add up to the screen's 108", text, copy("close.rows.warn.qty").split("{rows}")[0]);
+  await ahmed.getByRole("button", { name: copy("close.draft.clear") }).click();
 
   // ---- Maintenance ran after the uploads and questions without trouble. ----
   step("Server log");

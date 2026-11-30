@@ -40,8 +40,8 @@ async function counter(scope: string, bucket: string, kind: string): Promise<num
 
 describe("limits", () => {
   it("has the plan's exact values", () => {
-    expect(USER_DAY).toEqual({ vision: 20, stt: 30, chat: 50 });
-    expect(USER_MINUTE).toEqual({ vision: 3, stt: 5, chat: 6 });
+    expect(USER_DAY).toEqual({ vision: 30, stt: 30, chat: 50 });
+    expect(USER_MINUTE).toEqual({ vision: 6, stt: 5, chat: 6 });
     expect(COMPANY_DAY).toEqual({ vision: 200, stt: 300, chat: 500 });
     expect(UPLOADS_USER_DAY).toBe(40);
     expect(DEFAULT_LIMITS).toEqual({ userMinute: USER_MINUTE, userDay: USER_DAY, companyDay: COMPANY_DAY });

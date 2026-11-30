@@ -1356,7 +1356,7 @@
         "subtitle": "How the end-of-day report names each field",
         "cardTitle": "Fields and their labels",
         "back": "Back",
-        "intro": "Write each field's name as it appears in the end-of-day report from your sales program, so reading from the photo is more accurate.",
+        "intro": "Write each field's name as it appears in the end-of-day report from your sales program, so reading from the photo is more accurate. For a line, these labels are also item-name patterns: an item on the sales screen whose name contains one (for example \"sparkling water\") counts on that line. Without one, an item named with \"250مل\" goes to the line of size 250 ml, and an item without a size goes to the food line.",
         "builtIn": "Already understood",
         "placeholder": "As written in the report",
         "aliasLabel": "{field}, label {n}",

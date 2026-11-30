@@ -325,29 +325,29 @@ describe("draftFromPhoto: refusals", () => {
     expect(await usageRows()).toEqual([]);
   });
 
-  it("the 21st photo of the day → quota before any upload: no file, no upload slot, no provider call (final review A-L4)", async () => {
+  it("the 31st photo of the day → quota before any upload: no file, no upload slot, no provider call (final review A-L4)", async () => {
     const spy = spiedFake();
     const bytes = await grey(640);
-    for (let i = 0; i < 20; i++) {
-      const now = new Date(NOW.getTime() + Math.floor(i / 3) * MINUTE);
+    for (let i = 0; i < 30; i++) {
+      const now = new Date(NOW.getTime() + Math.floor(i / 6) * MINUTE);
       const r = await draftFromPhoto(ahmed(), { date: TODAY, bytes }, opts({ now, providers: [spy.provider] }));
       expect(r.ok).toBe(true);
     }
-    expect(spy.vision).toHaveBeenCalledTimes(20);
+    expect(spy.vision).toHaveBeenCalledTimes(30);
     const r = await draftFromPhoto(ahmed(), { date: TODAY, bytes }, opts({ now: new Date(NOW.getTime() + 7 * MINUTE), providers: [spy.provider] }));
     expect(r).toEqual({ ok: false, reason: "quota" });
-    expect(spy.vision).toHaveBeenCalledTimes(20);
-    expect(await db.select().from(s.files)).toHaveLength(20);
+    expect(spy.vision).toHaveBeenCalledTimes(30);
+    expect(await db.select().from(s.files)).toHaveLength(30);
     const [upload] = await db.select({ count: s.aiCounters.count }).from(s.aiCounters).where(and(eq(s.aiCounters.kind, "upload"), eq(s.aiCounters.scope, "user:ahmed")));
-    expect(upload!.count).toBe(20);
-    expect(await draftRows()).toHaveLength(20);
+    expect(upload!.count).toBe(30);
+    expect(await draftRows()).toHaveLength(30);
   });
 
-  it("the 4th photo within one minute → rate_limited before any upload: no file stored", async () => {
+  it("the 7th photo within one minute (one report is at most 6) → rate_limited before any upload: no file stored", async () => {
     const bytes = await grey(640);
-    for (let i = 0; i < 3; i++) expect((await draftFromPhoto(ahmed(), { date: TODAY, bytes }, opts())).ok).toBe(true);
+    for (let i = 0; i < 6; i++) expect((await draftFromPhoto(ahmed(), { date: TODAY, bytes }, opts())).ok).toBe(true);
     expect(await draftFromPhoto(ahmed(), { date: TODAY, bytes }, opts())).toEqual({ ok: false, reason: "rate_limited" });
-    expect(await db.select().from(s.files)).toHaveLength(3);
+    expect(await db.select().from(s.files)).toHaveLength(6);
   });
 
   it("an SVG → unsupported_type, no provider call, nothing stored", async () => {
