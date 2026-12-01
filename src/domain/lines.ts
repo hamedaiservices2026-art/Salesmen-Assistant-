@@ -1,4 +1,5 @@
 import type { Locale } from "@/i18n/config";
+import { groupRef } from "./commission/groups";
 import type { Unit } from "./money";
 
 export type LineKind = "sales" | "collection" | "coverage";
@@ -101,6 +102,36 @@ export function groupTotals(
     out.set(l.groupCode, g);
   }
   return [...out.values()].filter((g) => !g.mixed && g.lineIds.length > 0).map((g) => ({ groupCode: g.groupCode, unit: g.unit, lineIds: g.lineIds, total: g.total, target: g.target }));
+}
+
+/** A category a commission component can name (`group:<code>`): its single unit and its lines. */
+export type SchemeGroup = { code: string; unit: Unit; lineIds: string[] };
+
+/**
+ * The categories of `lines` a commission scheme can name: per group code, its sales lines that are
+ * not a category total (the Kinza total is the sum already), when they share one unit. Pass the
+ * month's lines (active ones for the current month); first-seen order.
+ */
+export function schemeGroups(
+  lines: readonly { lineId: string; unit: Unit; kind: LineKind; groupCode?: string | null; sumOfGroup?: string | null }[],
+): SchemeGroup[] {
+  return groupTotals(lines.filter((l) => l.kind === "sales"), new Map()).map((g) => ({ code: g.groupCode, unit: g.unit, lineIds: g.lineIds }));
+}
+
+/**
+ * The category references (`group:<code>`) of `lines` with their name in the locale and their unit,
+ * so a screen naming a commission result's `lineId` can name a category as it names a line.
+ */
+export function categoryRefs(
+  lines: readonly { lineId: string; unit: Unit; kind: LineKind; groupCode?: string | null; sumOfGroup?: string | null }[],
+  locale: Locale,
+): { id: string; code: string; name: string; unit: Unit }[] {
+  return schemeGroups(lines).map((g) => ({ id: groupRef(g.code), code: g.code, name: groupName(g.code, locale), unit: g.unit }));
+}
+
+/** The members of each category, as `SchemeInput.groups` takes them. */
+export function schemeGroupMembers(groups: readonly SchemeGroup[]): Record<string, string[]> {
+  return Object.fromEntries(groups.map((g) => [g.code, [...g.lineIds]]));
 }
 
 /** Exact cases from cartons and packs: whole cases, the packs left over, and the case count rounded half up (what a whole-case figure can hold). */

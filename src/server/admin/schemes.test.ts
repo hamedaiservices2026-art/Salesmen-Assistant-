@@ -107,6 +107,7 @@ describe("getSchemeEditor", () => {
         { id: "food", unit: "value", kind: "sales" },
         { id: "coll", unit: "value", kind: "collection" },
       ],
+      groups: [],
       focus: [
         { id: "cola", startsOn: "2026-11-01", endsOn: "2026-11-30" },
         { id: "mango", startsOn: "2026-11-01", endsOn: "2026-11-20" },

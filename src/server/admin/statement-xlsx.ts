@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { componentLabel } from "@/domain/commission";
 import { focusName } from "@/domain/focus";
-import { groupName, lineName } from "@/domain/lines";
+import { categoryRefs, groupName, lineName } from "@/domain/lines";
 import type { Currency, Unit } from "@/domain/money";
 import { safeCellText } from "@/domain/statement";
 import ar from "@/i18n/messages/ar.json";
@@ -106,6 +106,10 @@ export async function buildStatementWorkbook(st: Statement, opts: { currency: Cu
     for (const f of st.focus) {
       names[f.id] = focusName(f, "ar");
       units[f.id] = f.unit;
+    }
+    for (const g of categoryRefs(st.lines, "ar")) {
+      names[g.id] = g.name;
+      units[g.id] = g.unit;
     }
     const labels = new Map(st.scheme.components.map((c) => [c.id, componentLabel(c, "ar")]));
     for (const c of st.scheme.components) if (c.type === "gate") names[c.id] = labels.get(c.id)!;

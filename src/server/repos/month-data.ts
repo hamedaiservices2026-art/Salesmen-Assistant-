@@ -1,4 +1,4 @@
-import type { LineKind } from "@/domain/lines";
+import { schemeGroupMembers, schemeGroups, type LineKind } from "@/domain/lines";
 // Internal loaders shared by the rep repos. Every query is scoped to ctx.companyId and,
 // for per-rep rows, ctx.userId.
 import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
@@ -245,7 +245,11 @@ export async function loadMonthTotals(
 }
 
 export function schemeInput(t: MonthTotals): SchemeInput {
+  // Categories a component can name (`group:<code>`): the month's lines grouped. Left out when there
+  // are none, so the input of a company without categories is exactly what it was before them.
+  const groups = schemeGroups(t.lines);
   return {
+    ...(groups.length > 0 ? { groups: schemeGroupMembers(groups) } : {}),
     lines: Object.fromEntries(
       t.lines.map((l) => [
         l.lineId,

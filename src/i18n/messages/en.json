@@ -1070,7 +1070,10 @@
         "gate": {
           "appliesTo": "This condition holds back",
           "none": "Add other parts first, then choose from them."
-        }
+        },
+        "linesGroup": "Lines",
+        "categoriesGroup": "Categories (the sum of their lines)",
+        "categoryOption": "{name} (all sizes)"
       },
       "fieldErrors": {
         "required": "Required",

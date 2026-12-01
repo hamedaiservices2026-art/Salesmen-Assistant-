@@ -1070,7 +1070,10 @@
         "gate": {
           "appliesTo": "الشرط ده بيوقف صرف",
           "none": "ضيف بنود الأول عشان تختار منها."
-        }
+        },
+        "linesGroup": "الخطوط",
+        "categoriesGroup": "الفئات (مجموع خطوطها)",
+        "categoryOption": "{name} (كل المقاسات)"
       },
       "fieldErrors": {
         "required": "مطلوب",

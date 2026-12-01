@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import type { Unit } from "@/domain/money";
-import { ConditionRows, type FocusOpt, type LineOpt } from "./ConditionRows";
+import { ConditionRows, LineOptions, type FocusOpt, type LineOpt } from "./ConditionRows";
 import { TierRows } from "./TierRows";
 import {
   addLeaf,
@@ -90,11 +90,7 @@ export function ComponentCard({
       >
         <option value="">{t("card.chooseLine")}</option>
         {card.lineId !== "" && !lines.some((l) => l.id === card.lineId) && <option value={card.lineId}>{t("card.unknownLine")}</option>}
-        {lineChoices.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name}
-          </option>
-        ))}
+        <LineOptions lines={lineChoices} linesLabel={t("card.linesGroup")} categoriesLabel={t("card.categoriesGroup")} />
       </select>
       {msg("lineId")}
     </div>

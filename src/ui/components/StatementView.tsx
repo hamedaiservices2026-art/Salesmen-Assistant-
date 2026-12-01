@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { componentLabel } from "@/domain/commission";
 import { focusName } from "@/domain/focus";
-import { groupName, lineName, sizeLabel } from "@/domain/lines";
+import { categoryRefs, groupName, lineName, sizeLabel } from "@/domain/lines";
 import { formatAmount, type Currency, type Unit } from "@/domain/money";
 import type { Locale } from "@/i18n/config";
 import type { Statement } from "@/server/repos/statement";
@@ -50,6 +50,10 @@ export async function StatementView({ st, locale, currency }: { st: Statement; l
   for (const f of st.focus) {
     names[f.id] = focusName(f, locale);
     units[f.id] = f.unit;
+  }
+  for (const g of categoryRefs(st.lines, locale)) {
+    names[g.id] = g.name;
+    units[g.id] = g.unit;
   }
   const labels = new Map((st.scheme?.components ?? []).map((c) => [c.id, componentLabel(c, locale)]));
   for (const c of st.scheme?.components ?? []) if (c.type === "gate") names[c.id] = labels.get(c.id)!;

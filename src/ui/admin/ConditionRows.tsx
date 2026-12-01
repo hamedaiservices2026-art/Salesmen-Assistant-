@@ -6,7 +6,27 @@ import type { Unit } from "@/domain/money";
 import type { LeafRow } from "./scheme-form";
 import { fieldBad, fieldInput, fieldLabel, fieldOk, iconButton, secondaryButton, type FieldState } from "./form-styles";
 
-export type LineOpt = { id: string; name: string; unit: Unit };
+/** A line, or a category (`group:<code>`, the sum of its lines) when `category` is set. */
+export type LineOpt = { id: string; name: string; unit: Unit; category?: boolean };
+
+/** The `<option>`s of a line picker: lines, then categories under their own heading when there are any. */
+export function LineOptions({ lines, linesLabel, categoriesLabel }: { lines: LineOpt[]; linesLabel: string; categoriesLabel: string }) {
+  const plain = lines.filter((l) => !l.category);
+  const cats = lines.filter((l) => l.category);
+  const opts = (xs: LineOpt[]) =>
+    xs.map((x) => (
+      <option key={x.id} value={x.id}>
+        {x.name}
+      </option>
+    ));
+  if (cats.length === 0) return <>{opts(plain)}</>;
+  return (
+    <>
+      <optgroup label={linesLabel}>{opts(plain)}</optgroup>
+      <optgroup label={categoriesLabel}>{opts(cats)}</optgroup>
+    </>
+  );
+}
 export type FocusOpt = { id: string; name: string; unit: Unit };
 
 /**
@@ -106,11 +126,7 @@ export function ConditionRows({
                       >
                         <option value="">{t("chooseLine")}</option>
                         {l.lineId !== "" && !lines.some((x) => x.id === l.lineId) && <option value={l.lineId}>{t("unknownLine")}</option>}
-                        {lines.map((x) => (
-                          <option key={x.id} value={x.id}>
-                            {x.name}
-                          </option>
-                        ))}
+                        <LineOptions lines={lines} linesLabel={t("linesGroup")} categoriesLabel={t("categoriesGroup")} />
                       </select>
                       {msg(`leaves.${i}.lineId`)}
                     </div>

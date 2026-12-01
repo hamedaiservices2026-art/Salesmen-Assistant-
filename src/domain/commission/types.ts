@@ -5,6 +5,8 @@ export type Metric = { target: number; achieved: number; hold?: boolean };
 export type SchemeInput = {
   lines: Record<string, Metric>;
   focus: Record<string, { achieved: number }>; // already limited to each item's date window
+  /** Category code → its line ids, for `group:<code>` references (see `groups.ts`). Optional: a scheme naming only lines never reads it. */
+  groups?: Record<string, string[]>;
 };
 export type Pay = { kind: "fixed"; amount: number } | { kind: "pct_of_achieved"; bps: number };
 export type LeafCondition =
@@ -13,6 +15,7 @@ export type LeafCondition =
 export type Condition = LeafCondition | { kind: "all"; conditions: LeafCondition[] };
 /** Optional English and Urdu labels; `label` is the Arabic label and the fallback. */
 type Labels = { label: string; labelEn?: string; labelUr?: string };
+/** A component's or leaf's `lineId` is a line id or a category reference `group:<code>` (`groups.ts`). */
 export type Component =
   | ({ id: string; type: "tiered"; lineId: string; tiers: { minPct: number; pay: Pay }[] } & Labels)
   | ({

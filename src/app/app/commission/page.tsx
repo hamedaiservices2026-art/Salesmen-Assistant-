@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { requireCtx } from "@/server/auth/guard";
 import { getCompanyPrefs } from "@/server/repos/company";
 import { focusName } from "@/domain/focus";
-import { isDailyLine, lineName as localLineName } from "@/domain/lines";
+import { categoryRefs, isDailyLine, lineName as localLineName } from "@/domain/lines";
 import { unitLabel as labelFor } from "@/ui/unit-label";
 import { getCommissionView } from "@/server/repos/commission";
 import { getMonthView } from "@/server/repos/month-view";
@@ -93,6 +93,11 @@ export default async function CommissionPage() {
   for (const f of monthView.focus) {
     units[f.id] = f.unit;
     names[f.id] = focusName(f, locale as Locale);
+  }
+  // A part on a category (`group:beverage`) is named like a line: the category's name and unit.
+  for (const g of categoryRefs(monthView.lines, locale as Locale)) {
+    units[g.id] = g.unit;
+    names[g.id] = g.name;
   }
   const labels: Record<string, string> = {};
   for (const c of scheme.components) {

@@ -10,6 +10,7 @@ import type {
   Scheme,
   SchemeInput,
 } from "./types";
+import { metricOf } from "./groups";
 
 // Integer helpers. Inputs are non-negative integers; BigInt keeps intermediate products exact.
 // (BigInt() rather than literals: the compile target predates ES2020.)
@@ -44,8 +45,9 @@ export function neededForPct(minPct: number, target: number): number {
   return Number((BigInt(minPct) * BigInt(target) + BigInt(99)) / HUNDRED);
 }
 
+/** A line's metric, or a category's (`group:<code>`: the sum of its lines). */
 function line(input: SchemeInput, lineId: string) {
-  return input.lines[lineId] ?? { target: 0, achieved: 0 };
+  return metricOf(input, lineId);
 }
 
 function focusAchieved(input: SchemeInput, focusItemId: string): number {

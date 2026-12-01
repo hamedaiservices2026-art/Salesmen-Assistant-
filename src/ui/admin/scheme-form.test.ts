@@ -27,6 +27,18 @@ const refs: FormRefs = {
 const period = refs.period;
 
 describe("scheme form", () => {
+  it("round-trips a part on a category (group:beverage), offered like a line with the category's unit", () => {
+    const withCats: FormRefs = { ...refs, lines: [...refs.lines, { id: "group:beverage", unit: "cases", kind: "sales" }] };
+    const components = [
+      { id: "cat", type: "tiered" as const, label: "فئة", lineId: "group:beverage", tiers: [{ minPct: 90, pay: { kind: "fixed" as const, amount: 100_000 } }] },
+      { id: "rate", type: "per_unit" as const, label: "كرتونة", lineId: "group:beverage", rate: { kind: "per_case" as const, amount: 150 } },
+    ];
+    const cards = fromComponents(components, withCats);
+    expect(cards.map((c) => c.preset)).toEqual(["tiers", "rate"]);
+    expect(cards[1]!.rateKind).toBe("per_case");
+    expect(toComponents(cards)).toEqual({ components, fieldErrors: {} });
+  });
+
   it("round-trips the sample scheme", () => {
     const cards = fromComponents(sampleScheme.components, refs);
     const out = toComponents(cards);

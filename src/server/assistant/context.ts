@@ -11,7 +11,7 @@ import type { ISODate } from "@/domain/calendar";
 import { componentLabel, type Component, type LeafCondition } from "@/domain/commission";
 import { checkLeaf } from "@/domain/commission/evaluate";
 import { focusName } from "@/domain/focus";
-import { lineName, type LineKind } from "@/domain/lines";
+import { categoryRefs, lineName, type LineKind } from "@/domain/lines";
 import { formatAmount, type Currency, type Unit } from "@/domain/money";
 import { todayNeed } from "@/domain/pace";
 import type { Locale } from "@/i18n/config";
@@ -169,9 +169,12 @@ function commissionFacts(cv: CommissionView, mv: MonthView, locale: Locale, t: T
   }
   const n = cv.nearest;
   if (n) {
-    const line = n.lineId ? mv.lines.find((l) => l.lineId === n.lineId) : undefined;
+    const plain = n.lineId ? mv.lines.find((l) => l.lineId === n.lineId) : undefined;
+    // A category reference (`group:<code>`) is named like a line: the category's name and unit.
+    const category = n.lineId && !plain ? categoryRefs(mv.lines, locale).find((g) => g.id === n.lineId) : undefined;
+    const line = plain ? { name: lineName(plain, locale), unit: plain.unit } : category;
     const item = n.focusItemId ? mv.focus.find((x) => x.id === n.focusItemId) : undefined;
-    const name = line ? lineName(line, locale) : item ? focusName(item, locale) : n.label;
+    const name = line ? line.name : item ? focusName(item, locale) : n.label;
     const unit: Unit = line?.unit ?? item?.unit ?? "cases";
     names.add(name);
     out.push({ label: t("assistant.fact.nearestLine"), value: name, meta: meta("nearestLine") });
@@ -218,7 +221,8 @@ async function componentFacts(ctx: Ctx, ref: string | null, today: ISODate, t: T
     const part = checkLeaf(leaf, cv.input);
     if (leaf.kind === "line_pct_at_least") {
       const line = mv.lines.find((l) => l.lineId === leaf.lineId);
-      const target = line ? lineName(line, ctx.locale) : componentLabel(c, ctx.locale);
+      const category = line ? undefined : categoryRefs(mv.lines, ctx.locale).find((g) => g.id === leaf.lineId);
+      const target = line ? lineName(line, ctx.locale) : (category?.name ?? componentLabel(c, ctx.locale));
       names.add(target);
       out.push({ label: t("assistant.fact.incentiveThreshold", { target }), value: f.pct(leaf.minPct), meta: meta("incentiveThreshold") });
       if (part.pct !== undefined) out.push({ label: t("assistant.fact.incentiveProgress", { target }), value: f.pct(part.pct), meta: meta("incentiveProgress") });

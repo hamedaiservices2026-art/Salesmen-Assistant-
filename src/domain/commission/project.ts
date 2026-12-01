@@ -1,10 +1,16 @@
 import { checkLeaf, evaluateScheme, mulDivRound, neededForPct, pctOf } from "./evaluate";
+import { metricOf } from "./groups";
 import type { Condition, EvalOptions, NearestWin, Scheme, SchemeInput } from "./types";
 
 type Days = { total: number; elapsed: number };
 
 function copyFocus(input: SchemeInput): SchemeInput["focus"] {
   return Object.fromEntries(Object.entries(input.focus).map(([id, f]) => [id, { ...f }]));
+}
+
+/** The categories carried over unchanged: a category's metric is always read from its (projected) lines. */
+function withGroups(input: SchemeInput): Pick<SchemeInput, "groups"> {
+  return input.groups === undefined ? {} : { groups: Object.fromEntries(Object.entries(input.groups).map(([k, v]) => [k, [...v]])) };
 }
 
 /**
@@ -21,7 +27,7 @@ export function projectInput(input: SchemeInput, days: Days): SchemeInput {
     const achieved = days.elapsed === 0 ? m.target : mulDivRound(m.achieved, days.total, days.elapsed);
     lines[id] = { ...m, achieved };
   }
-  return { lines, focus: copyFocus(input) };
+  return { lines, focus: copyFocus(input), ...withGroups(input) };
 }
 
 function focusLeaves(condition: Condition): { focusItemId: string; min: number }[] {
@@ -44,7 +50,7 @@ export function inputAtFullTarget(scheme: Scheme, input: SchemeInput, opts: Eval
       focus[focusItemId] = { achieved: Math.max(focus[focusItemId]?.achieved ?? 0, min) };
     }
   }
-  return { lines, focus };
+  return { lines, focus, ...withGroups(input) };
 }
 
 /** Projection where `lineId` instead grows by `dailyRate` on each day left. */
@@ -65,9 +71,10 @@ type Candidate = { componentId: string; label: string; lineId?: string; focusIte
 function withMetric(input: SchemeInput, c: Candidate): SchemeInput {
   const lines = { ...input.lines };
   const focus = { ...input.focus };
-  if (c.lineId !== undefined) lines[c.lineId] = { ...(lines[c.lineId] ?? { target: 0, achieved: 0 }), achieved: c.needed };
+  // A category reference gets a metric of its own here (its target, the needed achieved), which `metricOf` prefers.
+  if (c.lineId !== undefined) lines[c.lineId] = { ...metricOf(input, c.lineId), achieved: c.needed };
   if (c.focusItemId !== undefined) focus[c.focusItemId] = { achieved: c.needed };
-  return { lines, focus };
+  return { lines, focus, ...withGroups(input) };
 }
 
 /** A condition yields a candidate only when exactly one leaf is unmet and that leaf has a target. */
@@ -86,7 +93,7 @@ function candidates(scheme: Scheme, input: SchemeInput, opts: EvalOptions): Cand
   const out: Candidate[] = [];
   for (const c of scheme.components) {
     if (c.type === "tiered") {
-      const m = input.lines[c.lineId] ?? { target: 0, achieved: 0 };
+      const m = metricOf(input, c.lineId);
       const pct = pctOf(m.achieved, m.target);
       if (pct === null) continue;
       for (const t of c.tiers) {
@@ -96,7 +103,7 @@ function candidates(scheme: Scheme, input: SchemeInput, opts: EvalOptions): Cand
     } else if (c.type === "per_unit") {
       // A per-unit component that pays only above a percent: reaching that percent is a win too.
       if (c.abovePct === undefined) continue;
-      const m = input.lines[c.lineId] ?? { target: 0, achieved: 0 };
+      const m = metricOf(input, c.lineId);
       const pct = pctOf(m.achieved, m.target);
       if (pct === null || pct >= c.abovePct) continue;
       out.push({ componentId: c.id, label: c.label, lineId: c.lineId, needed: neededForPct(c.abovePct, m.target), achieved: m.achieved });

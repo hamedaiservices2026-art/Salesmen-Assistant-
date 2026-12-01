@@ -2,11 +2,17 @@ import { z } from "zod";
 import type { ISODate } from "../calendar";
 import type { LineKind } from "../lines";
 import type { Unit } from "../money";
+import { groupCodeOf } from "./groups";
 import type { Component, Condition, LeafCondition, Pay } from "./types";
 
-/** What a scheme may refer to in one month: the company's active lines, its focus items and the month's dates. */
+/**
+ * What a scheme may refer to in one month: the company's active lines, its categories (a category
+ * reference `group:<code>` is valid only when listed here, with its single unit), its focus items
+ * and the month's dates.
+ */
 export type SchemeRefs = {
   lines: { id: string; unit: Unit; kind: LineKind }[];
+  groups?: { code: string; unit: Unit; lineIds: string[] }[];
   focus: { id: string; startsOn: ISODate; endsOn: ISODate }[];
   period: { start: ISODate; end: ISODate };
 };
@@ -134,7 +140,8 @@ function leavesOf(c: Condition): LeafCondition[] {
  *
  * - shape: the structure of `Component`, with dates as real zero-padded `YYYY-MM-DD`;
  * - ids unique; the Arabic `label` not blank;
- * - every line and focus item named exists in `refs` (a deactivated line is not there);
+ * - every line and focus item named exists in `refs` (a deactivated line is not there); a category
+ *   reference `group:<code>` names a category of `refs.groups` and follows its unit's rules;
  * - tiers non-empty with unique whole `minPct` in 1–1000 (also `abovePct` and condition `minPct`);
  *   fixed amounts and focus minimums safe whole numbers (≥ 0; a focus minimum ≥ 1; fixed pay ≤ 1e11,
  *   a per-carton rate ≤ 1e6); bps 0–10 000; a percentage pay (`pct_of_value`, `pct_of_achieved`) only on a `value` line;
@@ -169,12 +176,14 @@ export function validateComponents(raw: unknown, refs: SchemeRefs): ValidateResu
   const components = parsed.data as Component[];
 
   const lines = new Map(refs.lines.map((l) => [l.id, l]));
+  const groups = new Map((refs.groups ?? []).filter((g) => g.lineIds.length > 0).map((g) => [g.code, { unit: g.unit }]));
   const focus = new Map(refs.focus.map((f) => [f.id, f]));
   const { start, end } = refs.period;
   const payable = new Set(components.filter((c) => c.type !== "gate").map((c) => c.id));
 
   const checkLine = (id: string, path: string) => {
-    const line = lines.get(id);
+    const code = groupCodeOf(id);
+    const line = code === null ? lines.get(id) : groups.get(code);
     if (!line) add(path, "unknown_line");
     return line;
   };
@@ -266,17 +275,12 @@ export function validateComponents(raw: unknown, refs: SchemeRefs): ValidateResu
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-/**
- * Every line id that components name (a component's `lineId`, a condition's, or one inside `all`),
- * sorted and unique. Reads any input without trusting its shape, so a caller can lock those lines
- * before validating. Looks no further than the sizes the shape allows (anything longer fails
- * validation anyway), so an oversized input cannot make the lock list large.
- */
-export function referencedLineIds(raw: unknown): string[] {
-  const ids = new Set<string>();
+/** Each `lineId` that components name (a component's, a condition's, or one inside `all`), within the shape's sizes. */
+function namedLineRefs(raw: unknown): string[] {
+  const ids: string[] = [];
   const take = (v: unknown) => {
     // An id longer than the shape allows is `unknown_line` in the validator; it is not worth a lock.
-    if (isObject(v) && typeof v.lineId === "string" && v.lineId.length <= MAX_ID) ids.add(v.lineId);
+    if (isObject(v) && typeof v.lineId === "string" && v.lineId.length <= MAX_ID) ids.push(v.lineId);
   };
   if (!Array.isArray(raw)) return [];
   for (const c of raw.slice(0, MAX_COMPONENTS)) {
@@ -285,14 +289,34 @@ export function referencedLineIds(raw: unknown): string[] {
     take(c.condition);
     if (isObject(c.condition) && Array.isArray(c.condition.conditions)) c.condition.conditions.slice(0, MAX_LEAVES).forEach(take);
   }
-  return [...ids].sort();
+  return ids;
+}
+
+/**
+ * Every line id that components name (a component's `lineId`, a condition's, or one inside `all`),
+ * sorted and unique; category references are left out (`referencedGroupCodes`). Reads any input
+ * without trusting its shape, so a caller can lock those lines before validating. Looks no further
+ * than the sizes the shape allows (anything longer fails validation anyway), so an oversized input
+ * cannot make the lock list large.
+ */
+export function referencedLineIds(raw: unknown): string[] {
+  return [...new Set(namedLineRefs(raw).filter((id) => groupCodeOf(id) === null))].sort();
+}
+
+/**
+ * Every category code that components name through `group:<code>`, sorted and unique. Same reading
+ * rules as `referencedLineIds`; a caller expands a code to the category's lines (locks, R23b).
+ */
+export function referencedGroupCodes(raw: unknown): string[] {
+  return [...new Set(namedLineRefs(raw).flatMap((id) => groupCodeOf(id) ?? []))].sort();
 }
 
 /**
  * Every focus item id that components name in a condition (a bonus's or gate's, or one inside
  * `all`), sorted and unique. The focus-item twin of `referencedLineIds`: reads any input without
- * trusting its shape, with the same size limits. This and `referencedLineIds` are where the engine's
- * references to the company's data are read; a new kind of reference is added in these two places.
+ * trusting its shape, with the same size limits. This, `referencedLineIds` and `referencedGroupCodes`
+ * are where the engine's references to the company's data are read; a new kind of reference is added
+ * in these places.
  */
 export function referencedFocusIds(raw: unknown): string[] {
   const ids = new Set<string>();

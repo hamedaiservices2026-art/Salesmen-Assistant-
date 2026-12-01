@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, max } from "drizzle-orm";
+import { and, asc, eq, inArray, max } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as s from "@/db/schema";
-import { referencedLineIds } from "@/domain/commission";
+import { referencedGroupCodes, referencedLineIds } from "@/domain/commission";
 import { pickScheme } from "@/domain/carry";
 import { isGroupCode, isLineCode, lineShapeError, missingStandardLines, PACKS_PER_CASE_MAX, SIZE_ML_MAX, type LineKind } from "@/domain/lines";
 import type { Unit } from "@/domain/money";
@@ -43,11 +43,12 @@ export type LineActionResult = { ok: true } | { ok: false; error: "not_found" | 
 type LineOpts = { today?: ISODate };
 
 /**
- * True when a PUBLISHED scheme of the current or a later month, or the earlier one carried into the
- * current month, names the line (drafts do not count).
- * Turning such a line off would change what the scheme pays a rep, so it is refused (R23b).
+ * What the PUBLISHED schemes of the current or a later month, and the earlier one carried into the
+ * current month, name (drafts do not count): line ids, and category codes (`group:<code>`).
+ * Turning off a line they name, directly or as a member of a named category, would change what the
+ * scheme pays a rep, so it is refused (R23b).
  */
-async function namedByCurrentScheme(db: Db, companyId: string, lineId: string, today: ISODate): Promise<boolean> {
+async function namedByCurrentSchemes(db: Db, companyId: string, today: ISODate): Promise<{ lineIds: Set<string>; groupCodes: Set<string> }> {
   const rows = await db
     .select({ year: s.schemes.year, month: s.schemes.month, components: s.schemes.components })
     .from(s.schemes)
@@ -57,9 +58,23 @@ async function namedByCurrentScheme(db: Db, companyId: string, lineId: string, t
   const thisMonth = year * 100 + month;
   // The scheme in force this month may be an earlier month's, carried forward (`pickScheme`): it counts too.
   const inForce = pickScheme(rows.map((r) => ({ ...r, published: true })), year, month);
-  return rows.some(
-    (r) => (r.year * 100 + r.month >= thisMonth || (inForce !== null && r.year === inForce.year && r.month === inForce.month)) && referencedLineIds(r.components).includes(lineId),
-  );
+  const current = rows.filter((r) => r.year * 100 + r.month >= thisMonth || (inForce !== null && r.year === inForce.year && r.month === inForce.month));
+  return {
+    lineIds: new Set(current.flatMap((r) => referencedLineIds(r.components))),
+    groupCodes: new Set(current.flatMap((r) => referencedGroupCodes(r.components))),
+  };
+}
+
+/** The category a line counts in for a `group:<code>` reference (`schemeGroups`): a sales line that is not a total. */
+function memberOf(l: { kind: LineKind; groupCode: string | null; sumOfGroup: string | null }): string | null {
+  return l.kind === "sales" && !l.sumOfGroup && l.groupCode ? l.groupCode : null;
+}
+
+/** True when a current published scheme names the line, directly or through its category. */
+async function namedByCurrentScheme(db: Db, companyId: string, line: { id: string; kind: LineKind; groupCode: string | null; sumOfGroup: string | null }, today: ISODate): Promise<boolean> {
+  const named = await namedByCurrentSchemes(db, companyId, today);
+  const group = memberOf(line);
+  return named.lineIds.has(line.id) || (group !== null && named.groupCodes.has(group));
 }
 
 const NAME_MAX = 80;
@@ -90,9 +105,22 @@ const LINE_REFERENCES: ReadonlyArray<(db: Db, companyId: string) => Promise<{ li
       .select({ components: s.schemes.components, draft: s.schemes.draft })
       .from(s.schemes)
       .where(eq(s.schemes.companyId, companyId));
-    return rows
-      .flatMap((r) => [...referencedLineIds(r.components), ...referencedLineIds(r.draft)])
-      .map((lineId) => ({ lineId }));
+    const direct = rows.flatMap((r) => [...referencedLineIds(r.components), ...referencedLineIds(r.draft)]);
+    // A category a scheme names (`group:<code>`) puts each of its lines in use: changing a member's
+    // unit or kind would change what the category adds up.
+    const codes = [...new Set(rows.flatMap((r) => [...referencedGroupCodes(r.components), ...referencedGroupCodes(r.draft)]))];
+    const members =
+      codes.length === 0
+        ? []
+        : (
+            await db
+              .select({ id: s.targetLines.id, kind: s.targetLines.kind, groupCode: s.targetLines.groupCode, sumOfGroup: s.targetLines.sumOfGroup })
+              .from(s.targetLines)
+              .where(and(eq(s.targetLines.companyId, companyId), inArray(s.targetLines.groupCode, codes)))
+          )
+            .filter((l) => memberOf(l) !== null)
+            .map((l) => l.id);
+    return [...direct, ...members].map((lineId) => ({ lineId }));
   },
 ];
 
@@ -229,9 +257,22 @@ export async function saveLine(ctx: Ctx, input: LineInput, opts: LineOpts = {}):
         if (input.kind !== line.kind) locked.kind = "in_use";
         return { ok: false as const, errors: locked };
       }
+      const today = opts.today ?? currentDay(ctx.timeZone);
       const turnsOff = input.active === false && line.active;
-      if (turnsOff && (await namedByCurrentScheme(db, ctx.companyId, line.id, opts.today ?? currentDay(ctx.timeZone)))) {
+      if (turnsOff && (await namedByCurrentScheme(db, ctx.companyId, line, today))) {
         return { ok: false as const, errors: { active: "in_scheme" } };
+      }
+      // Moving a line into or out of a category a current scheme names (its group, or making it the
+      // category's total) changes what that category adds up, so what the scheme pays: refused.
+      const after = { kind: input.kind, groupCode: groupCode === undefined ? line.groupCode : groupCode, sumOfGroup: sumOfGroup === undefined ? line.sumOfGroup : sumOfGroup };
+      const wasIn = line.active ? memberOf(line) : null;
+      const willBeIn = (input.active ?? line.active) ? memberOf(after) : null;
+      if (wasIn !== willBeIn) {
+        const named = await namedByCurrentSchemes(db, ctx.companyId, today);
+        if ((wasIn !== null && named.groupCodes.has(wasIn)) || (willBeIn !== null && named.groupCodes.has(willBeIn))) {
+          const field = after.sumOfGroup !== line.sumOfGroup ? "sumOfGroup" : after.groupCode !== line.groupCode ? "groupCode" : "active";
+          return { ok: false as const, errors: { [field]: "in_scheme" } };
+        }
       }
       await tx
         .update(s.targetLines)
@@ -265,12 +306,12 @@ export async function setLineActive(ctx: Ctx, id: string, active: boolean, opts:
   return ctx.db.transaction(async (tx) => {
     // The row lock takes turns with a scheme publish, which locks the lines it names before validating.
     const [line] = await tx
-      .select({ id: s.targetLines.id })
+      .select({ id: s.targetLines.id, kind: s.targetLines.kind, groupCode: s.targetLines.groupCode, sumOfGroup: s.targetLines.sumOfGroup })
       .from(s.targetLines)
       .where(and(eq(s.targetLines.id, String(id)), eq(s.targetLines.companyId, ctx.companyId)))
       .for("update");
     if (!line) return { ok: false as const, error: "not_found" as const };
-    if (!active && (await namedByCurrentScheme(tx as unknown as Db, ctx.companyId, line.id, opts.today ?? currentDay(ctx.timeZone)))) {
+    if (!active && (await namedByCurrentScheme(tx as unknown as Db, ctx.companyId, line, opts.today ?? currentDay(ctx.timeZone)))) {
       return { ok: false as const, error: "in_scheme" as const };
     }
     await tx

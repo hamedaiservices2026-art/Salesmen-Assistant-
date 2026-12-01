@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import * as s from "@/db/schema";
 import { dayCounts, type ISODate } from "@/domain/calendar";
 import type { SchemeInput } from "@/domain/commission";
-import { lineName, type LineKind } from "@/domain/lines";
+import { categoryRefs, lineName, schemeGroupMembers, schemeGroups, type LineKind } from "@/domain/lines";
 import type { Unit } from "@/domain/money";
 import {
   closestToWin,
@@ -68,7 +68,10 @@ function standingLines(view: MonthView): RepLine[] {
 }
 
 function inputOf(view: MonthView): SchemeInput {
+  // The same categories as `schemeInput`, so an incentive on a category (`group:<code>`) is read the same way.
+  const groups = schemeGroups(view.lines);
   return {
+    ...(groups.length > 0 ? { groups: schemeGroupMembers(groups) } : {}),
     lines: Object.fromEntries(
       view.lines.map((l) => [l.lineId, { target: l.target, achieved: l.achieved, ...(l.kind === "coverage" ? { hold: true } : {}) }]),
     ),
@@ -202,7 +205,9 @@ export async function getOverview(ctx: Ctx, opts: { year: number; month: number;
     if (win) {
       // The leaf's line or focus item came from these reps' own month views, so its unit is always known.
       const unit =
-        (win.lineId !== undefined ? lineRows.find((l) => l.lineId === win.lineId)?.unit : undefined) ??
+        (win.lineId !== undefined
+          ? (lineRows.find((l) => l.lineId === win.lineId)?.unit ?? categoryRefs(lineRows, ctx.locale).find((g) => g.id === win.lineId)?.unit)
+          : undefined) ??
         (win.focusItemId !== undefined ? focusUnit.get(win.focusItemId) : undefined);
       if (unit === undefined) throw new Error(`no unit for the leaf of ${i.componentId}`);
       closest = { name: win.name, achieved: win.achieved, needed: win.needed, unit };

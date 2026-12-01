@@ -1070,7 +1070,10 @@
         "gate": {
           "appliesTo": "یہ شرط ان کی ادائیگی روکتی ہے",
           "none": "پہلے دوسرے حصے شامل کریں، پھر ان میں سے چنیں۔"
-        }
+        },
+        "linesGroup": "لائنیں",
+        "categoriesGroup": "زمرے (ان کی لائنوں کا مجموعہ)",
+        "categoryOption": "{name} (تمام سائز)"
       },
       "fieldErrors": {
         "required": "ضروری ہے",

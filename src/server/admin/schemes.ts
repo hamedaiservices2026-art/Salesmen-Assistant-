@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as s from "@/db/schema";
 import type { ISODate } from "@/domain/calendar";
 import {
   isISODate,
   referencedFocusIds,
+  referencedGroupCodes,
   referencedLineIds,
   validateComponents,
   type Component,
@@ -14,6 +15,7 @@ import {
   type SchemeIssue,
   type SchemeRefs,
 } from "@/domain/commission";
+import { schemeGroups } from "@/domain/lines";
 import { assertRole } from "@/server/auth/roles";
 import type { Ctx } from "@/server/ctx";
 import { isUniqueViolation } from "@/server/db-errors";
@@ -77,22 +79,28 @@ const badPeriod = { ok: false as const, issues: [{ path: "period", code: "shape"
 const isRev = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 
 /**
- * What a scheme of the month may name: the company's active lines (in display order), its focus
- * items whose window overlaps the month, and the month's first and last day.
+ * What a scheme of the month may name: the company's active lines (in display order), the
+ * categories of those lines (`schemeGroups`: a `group:<code>` reference), its focus items whose
+ * window overlaps the month, and the month's first and last day.
  *
- * With `lock`, the company's lines that those (unvalidated) components name are first locked
- * `FOR UPDATE` in id order, so a line cannot change shape or be deactivated between this read and
+ * With `lock`, the company's lines that those (unvalidated) components name, directly or as a
+ * member of a category they name, are first locked `FOR UPDATE` in id order, so a line cannot change shape or be deactivated between this read and
  * the end of the caller's transaction; `saveLine` locks the same row and then sees the scheme as in
  * use. Lock order: always by line id (see `moveLine` in `lines.ts`), which keeps two transactions from deadlocking. Call it inside the transaction that writes the scheme.
  */
 export async function loadSchemeRefs(db: Db, ctx: Ctx, period: Period, opts: { lock?: unknown } = {}): Promise<SchemeRefs> {
   const { start, end } = monthBounds(period.year, period.month);
   const named = opts.lock === undefined ? [] : referencedLineIds(opts.lock);
-  if (named.length > 0) {
+  const namedGroups = opts.lock === undefined ? [] : referencedGroupCodes(opts.lock);
+  if (named.length > 0 || namedGroups.length > 0) {
+    const which = [
+      ...(named.length > 0 ? [inArray(s.targetLines.id, named)] : []),
+      ...(namedGroups.length > 0 ? [inArray(s.targetLines.groupCode, namedGroups)] : []),
+    ];
     await db
       .select({ id: s.targetLines.id })
       .from(s.targetLines)
-      .where(and(eq(s.targetLines.companyId, ctx.companyId), inArray(s.targetLines.id, named)))
+      .where(and(eq(s.targetLines.companyId, ctx.companyId), which.length === 1 ? which[0] : or(...which)))
       .orderBy(asc(s.targetLines.id))
       .for("update");
   }
@@ -107,9 +115,9 @@ export async function loadSchemeRefs(db: Db, ctx: Ctx, period: Period, opts: { l
       .orderBy(asc(s.focusItems.id))
       .for("update");
   }
-  const [lines, focus] = await Promise.all([
+  const [lineRows, focus] = await Promise.all([
     db
-      .select({ id: s.targetLines.id, unit: s.targetLines.unit, kind: s.targetLines.kind })
+      .select({ id: s.targetLines.id, unit: s.targetLines.unit, kind: s.targetLines.kind, groupCode: s.targetLines.groupCode, sumOfGroup: s.targetLines.sumOfGroup })
       .from(s.targetLines)
       .where(and(eq(s.targetLines.companyId, ctx.companyId), eq(s.targetLines.active, true)))
       .orderBy(asc(s.targetLines.sort), asc(s.targetLines.id)),
@@ -119,7 +127,9 @@ export async function loadSchemeRefs(db: Db, ctx: Ctx, period: Period, opts: { l
       .where(and(eq(s.focusItems.companyId, ctx.companyId), lte(s.focusItems.startsOn, end), gte(s.focusItems.endsOn, start)))
       .orderBy(asc(s.focusItems.startsOn), asc(s.focusItems.id)),
   ]);
-  return { lines, focus, period: { start, end } };
+  const lines = lineRows.map((l) => ({ id: l.id, unit: l.unit, kind: l.kind }));
+  const groups = schemeGroups(lineRows.map((l) => ({ ...l, lineId: l.id })));
+  return { lines, groups, focus, period: { start, end } };
 }
 
 async function schemeRowOf(db: Db, ctx: Ctx, period: Period) {

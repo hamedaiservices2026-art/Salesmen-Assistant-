@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ChevronLeft, ChevronRight, CircleAlert } from "lucide-react";
 import { focusName } from "@/domain/focus";
-import { lineName } from "@/domain/lines";
+import { groupName, lineName } from "@/domain/lines";
 import type { Unit } from "@/domain/money";
 import type { Locale } from "@/i18n/config";
 import { listFocusInfo } from "@/server/admin/focus-lookup";
@@ -15,7 +15,7 @@ import { PageHeader } from "@/ui/admin/PageHeader";
 import type { FormRefs } from "@/ui/admin/scheme-form";
 import { INTL_TAG } from "@/ui/intl-tag";
 import { unitLabel } from "@/ui/unit-label";
-import { componentLabel } from "@/domain/commission";
+import { componentLabel, groupRef } from "@/domain/commission";
 import { formatYm, inRange, parseYm, shiftMonth, type Ym } from "../targets/ym";
 import { SchemeEditor } from "./scheme-editor";
 
@@ -49,11 +49,17 @@ export default async function SchemesPage({ searchParams }: { searchParams: Prom
     listFocusInfo(ctx, editor.refs.focus.map((f) => f.id)),
   ]);
   const active = new Set(editor.refs.lines.map((l) => l.id));
-  const lines = allLines.filter((l) => active.has(l.lineId)).map((l) => ({ id: l.lineId, name: lineName(l, locale), unit: l.unit }));
+  // A part can name a line or a category (`group:<code>`, the sum of its lines): the categories the
+  // server offers (`editor.refs.groups`) come after the lines, marked so the pickers group them.
+  const categories = (editor.refs.groups ?? []).map((g) => ({ id: groupRef(g.code), name: t("card.categoryOption", { name: groupName(g.code, locale) }), unit: g.unit, category: true }));
+  const lines = [
+    ...allLines.filter((l) => active.has(l.lineId)).map((l) => ({ id: l.lineId, name: lineName(l, locale), unit: l.unit })),
+    ...categories,
+  ];
   const focusUnit = new Map(focusRows.map((f) => [f.id, f.unit as Unit]));
   const focus = focusRows.map((f) => ({ id: f.id, name: focusName(f, locale), unit: f.unit as Unit }));
   const refs: FormRefs = {
-    lines: editor.refs.lines,
+    lines: [...editor.refs.lines, ...categories.map((c) => ({ id: c.id, unit: c.unit, kind: "sales" as const }))],
     focus: editor.refs.focus.map((f) => ({ ...f, unit: focusUnit.get(f.id) })),
     period: editor.refs.period,
   };
