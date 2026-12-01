@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { saveFieldMap } from "@/server/ai/field-map";
+import { ignoreUnmatched, mapUnmatched } from "@/server/ai/unmatched";
 import { requireRole } from "@/server/auth/guard";
 
 export type MappingFormState = {
@@ -37,4 +38,25 @@ export async function saveMappingAction(_prev: MappingFormState, form: FormData)
   if (!result.ok) return { errors: "errors" in result ? result.errors : { form: result.error }, values: plain };
   revalidatePath("/admin/ai/mapping");
   redirect("/admin/ai/mapping?saved=1");
+}
+
+/** One click on the unmatched-names list: put the name on a line (it becomes that line's label). */
+export async function mapUnmatchedAction(form: FormData): Promise<void> {
+  const ctx = await requireRole(["admin"]);
+  const id = form.get("id");
+  const lineCode = form.get("lineCode");
+  if (typeof id !== "string" || typeof lineCode !== "string") redirect("/admin/ai/mapping?unmatched=not_found");
+  const result = await mapUnmatched(ctx, { id, lineCode });
+  revalidatePath("/admin/ai/mapping");
+  redirect(`/admin/ai/mapping?unmatched=${result.ok ? "mapped" : result.error}`);
+}
+
+/** One click on the unmatched-names list: this name is not one of the lines. */
+export async function ignoreUnmatchedAction(form: FormData): Promise<void> {
+  const ctx = await requireRole(["admin"]);
+  const id = form.get("id");
+  if (typeof id !== "string") redirect("/admin/ai/mapping?unmatched=not_found");
+  const result = await ignoreUnmatched(ctx, { id });
+  revalidatePath("/admin/ai/mapping");
+  redirect(`/admin/ai/mapping?unmatched=${result.ok ? "ignored" : result.error}`);
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { postedUnmatched } from "@/domain/ai/unmatched";
 import { derivedParts, isDailyLine } from "@/domain/lines";
 import { requireCtx } from "@/server/auth/guard";
 import { saveClose } from "@/server/repos/closes";
@@ -50,7 +51,9 @@ export async function saveCloseAction(_prev: CloseState, data: FormData): Promis
     .filter((l) => (isOptionalLine(l.createdOn, date) || l.kind === "collection") && derivedParts(l, daily) === null)
     .map((l) => l.lineId);
   const form = zeroEmptiedLines(parsed.form, optionalIds, optionalIds.length ? await getClose(ctx, date) : null);
-  const result = await saveClose(ctx, form, { today, draftId: parsed.draftId });
+  // Report item names the photo reader could not place: counted (names only) when the close came from a photo receipt.
+  const unmatched = postedUnmatched(data.getAll("unmatched"));
+  const result = await saveClose(ctx, form, { today, draftId: parsed.draftId, unmatched });
   if (!result.ok) return { errors: formFieldErrors(result.errors, returnIndexes(data)) };
   return { errors: {}, saved: true };
 }

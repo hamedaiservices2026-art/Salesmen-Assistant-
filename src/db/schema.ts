@@ -571,6 +571,29 @@ export const aiDrafts = pgTable(
 );
 
 /**
+ * Report item names the photo reader could not place on a line (plan 4 D3), for the admin's mapping
+ * screen. Written when a rep confirms a close read from a report photo: the NAME only, normalised to
+ * `name_key` (one row per company and name), how many confirmed closes had it and when it was last
+ * seen. Never a quantity, a value, the rep or the close. `status`: `open` (listed), `ignored` (the
+ * admin said it is not a line), `mapped` (the admin added it as a label of `line_code`).
+ */
+export const aiUnmatchedItems = pgTable(
+  "ai_unmatched_items",
+  {
+    id: id(),
+    companyId: companyId(),
+    nameKey: text("name_key").notNull(),
+    name: text("name").notNull(),
+    seenCount: integer("seen_count").notNull().default(1),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    status: text("status", { enum: ["open", "ignored", "mapped"] }).notNull().default("open"),
+    lineCode: text("line_code"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("ai_unmatched_items_company_key").on(t.companyId, t.nameKey), index("ai_unmatched_items_company_status").on(t.companyId, t.status, t.lastSeenAt)],
+);
+
+/**
  * The assistant conversation of one rep (plan 3, decision 7): one rolling conversation, his rows
  * only, kept 30 days. Admins and supervisors never read it. `verdict` is set on assistant rows;
  * `citations` hold the document title and section label from our own data, never from a reply.

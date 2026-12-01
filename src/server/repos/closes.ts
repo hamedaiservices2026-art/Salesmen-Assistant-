@@ -12,6 +12,7 @@ import { loadCalendar, loadLines } from "./month-data";
 import { isFileId } from "@/domain/files";
 import { CLOSE_PHOTOS_MAX, RETURN_PHOTOS_MAX, attachFiles, inRetention } from "@/server/files/files";
 import { consumeDraftReceipt } from "@/server/ai/drafts";
+import { recordUnmatched } from "@/server/ai/unmatched";
 
 export type ReturnReason = "expired" | "damaged" | "other";
 
@@ -254,7 +255,7 @@ class PhotosMissing extends Error {
 export async function saveClose(
   ctx: Ctx,
   form: CloseForm,
-  opts?: { today?: ISODate; now?: Date; draftId?: string | null },
+  opts?: { today?: ISODate; now?: Date; draftId?: string | null; unmatched?: readonly string[] },
 ): Promise<SaveCloseResult> {
   assertOwnContext(ctx);
   const today = opts?.today ?? currentDay(ctx.timeZone);
@@ -273,7 +274,7 @@ export async function saveClose(
     note: form.note === "" ? null : form.note,
   };
   try {
-    return await saveInTransaction(ctx, form, today, now, values, opts?.draftId ?? null);
+    return await saveInTransaction(ctx, form, today, now, values, opts?.draftId ?? null, opts?.unmatched ?? []);
   } catch (e) {
     if (e instanceof PhotosMissing) return { ok: false, errors: e.errors };
     throw e;
@@ -287,6 +288,7 @@ async function saveInTransaction(
   now: Date,
   base: Omit<typeof s.dailyCloses.$inferInsert, "id" | "companyId" | "userId" | "date">,
   draftId: string | null,
+  unmatched: readonly string[],
 ): Promise<SaveCloseResult> {
   const companyId = ctx.companyId;
   return ctx.db.transaction(async (tx): Promise<SaveCloseResult> => {
@@ -302,6 +304,9 @@ async function saveInTransaction(
     // back (a return photo gone) leaves it unused. A miss is silent; the close is then `manual`.
     const receipt = draftId !== null && isFileId(draftId) ? await consumeDraftReceipt(tx as unknown as Db, ctx, { id: draftId, date: form.date }, now) : null;
     const values = receipt ? { ...base, source: receipt.source } : base;
+    // The report item names the reader could not place (plan 4 D3) are counted only for a close
+    // confirmed from a photo receipt: names only, for the admin's mapping screen.
+    if (receipt?.source === "photo" && unmatched.length > 0) await recordUnmatched(tx as unknown as Db, companyId, unmatched, now);
 
     const [close] = await tx
       .insert(s.dailyCloses)

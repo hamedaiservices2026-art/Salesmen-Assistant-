@@ -15,6 +15,7 @@ import { ReturnsEditor, type ReturnRow } from "@/ui/components/ReturnsEditor";
 import { formatAmount, parseAmount, type Unit } from "@/domain/money";
 import { assignRow } from "@/domain/ai/photo-merge";
 import { lineFigures, reportWarnings, type MatchLine } from "@/domain/ai/report-rows";
+import { unmatchedNames } from "@/domain/ai/unmatched";
 import { ReportRows } from "@/ui/components/ReportRows";
 import { saveCloseAction, type CloseState } from "./actions";
 import { CloseMethods, type AiStatus } from "./close-methods";
@@ -371,6 +372,8 @@ export function CloseForm({
         >
           <input type="hidden" name="date" value={date} />
           {review && <input type="hidden" name="draftId" value={review.draftId} />}
+          {/* The report item names the reader could not place (names only), for the admin's mapping screen. */}
+          {review?.draft.report && unmatchedNames(review.draft.report).map((name) => <input key={name} type="hidden" name="unmatched" value={name} />)}
 
           {openErrors.length > 0 && (
             <p role="alert" className="m-0 flex items-center gap-2 rounded-xl bg-alert-tint px-3.5 py-2.5 text-[13.5px] font-bold text-alert">

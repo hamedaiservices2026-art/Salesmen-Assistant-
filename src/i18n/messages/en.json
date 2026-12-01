@@ -1422,6 +1422,26 @@
           "loaded": "Loaded",
           "sold": "Sold",
           "returned": "Returned"
+        },
+        "unmatched": {
+          "title": "Unmatched report items",
+          "aside": "From report photos reps confirmed",
+          "intro": "These item names from the sales screen could not be placed on a line automatically (the rep placed or skipped them). Tap a line once and the name is added to that line's labels, so next time it is counted by itself. Names only: no quantities, amounts or rep names.",
+          "empty": "No items are waiting to be mapped.",
+          "listLabel": "Items waiting to be mapped",
+          "seen": "{count, plural, =0 {Not seen} one {Seen in # close} other {Seen in # closes}}",
+          "lastSeen": "last {date}",
+          "mapTo": "Put it on:",
+          "mapButton": "Put “{name}” on {line}",
+          "ignore": "Ignore",
+          "ignoreButton": "Ignore “{name}”",
+          "notice": {
+            "mapped": "Mapped. The name was added to the line's labels.",
+            "ignored": "Ignored. It will not show here again.",
+            "too_many": "That line already has 8 labels. Remove one below first.",
+            "not_found": "This item or line was not found.",
+            "stale": "Someone changed the labels at the same time. Try again."
+          }
         }
       },
       "mappingLink": {

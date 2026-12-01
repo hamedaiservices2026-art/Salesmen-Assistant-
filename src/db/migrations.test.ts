@@ -217,3 +217,18 @@ describe("migration 0021 close simplify", () => {
     expect(focus.rows).toEqual([{ show_on_close: false }]);
   });
 });
+
+describe("migration 0022 unmatched items", () => {
+  it("only adds the names table (existing data untouched), one row per company and name key", async () => {
+    const db = await createTestDbAt("0021_close_simplify");
+    await db.execute(sql`insert into companies (id, name, selling_weekdays) values ('c1', 'Co', '{6,0,1,2,3,4}')`);
+    await db.execute(sql`insert into target_lines (id, company_id, code, name_ar, name_en, name_ur, unit, kind) values ('c1-food', 'c1', 'food', 'أغذية', 'Food', 'Food', 'value', 'sales')`);
+    await migrateRest(db);
+    const lines = (await db.execute(sql`select code from target_lines`)) as unknown as { rows: { code: string }[] };
+    expect(lines.rows).toEqual([{ code: "food" }]);
+    await db.execute(sql`insert into ai_unmatched_items (id, company_id, name_key, name) values ('u1', 'c1', 'شيبسي', 'شيبسي')`);
+    const row = (await db.execute(sql`select seen_count, status, line_code from ai_unmatched_items`)) as unknown as { rows: unknown[] };
+    expect(row.rows).toEqual([{ seen_count: 1, status: "open", line_code: null }]);
+    await expect(db.execute(sql`insert into ai_unmatched_items (id, company_id, name_key, name) values ('u2', 'c1', 'شيبسي', 'x')`)).rejects.toThrow();
+  });
+});
