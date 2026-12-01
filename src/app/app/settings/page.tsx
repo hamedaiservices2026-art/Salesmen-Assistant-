@@ -1,4 +1,5 @@
-import { Check } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronLeft, Smartphone } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { LOCALES, LOCALE_ENDONYM } from "@/i18n/config";
 import { SignOutForm } from "@/ui/components/SignOutForm";
@@ -66,6 +67,22 @@ export default async function SettingsPage() {
               })}
             </ul>
           </form>
+        </section>
+        <section aria-labelledby="install-title" className="flex flex-col gap-2.5">
+          <h2 id="install-title" className={`m-0 text-[15px] font-bold ${locale === "ur" ? "leading-[2.2]" : ""}`}>
+            {t("install.title")}
+          </h2>
+          <Link
+            href="/app/install"
+            className="flex min-h-[52px] items-center gap-3 rounded-xl border border-line bg-white px-4 text-start text-ink hover:bg-brand-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          >
+            <Smartphone aria-hidden size={22} strokeWidth={1.9} className="shrink-0 text-brand" />
+            <span className="flex flex-1 flex-col py-2">
+              <span className="text-base font-bold">{t("install.link")}</span>
+              <span className="text-[13px] text-ink-2">{t("install.hint")}</span>
+            </span>
+            <ChevronLeft aria-hidden size={20} strokeWidth={1.9} className="shrink-0 text-ink-2 ltr:-scale-x-100" />
+          </Link>
         </section>
         <section aria-labelledby="pin-title" className="flex flex-col gap-2.5">
           <h2 id="pin-title" className="m-0 text-[15px] font-bold">

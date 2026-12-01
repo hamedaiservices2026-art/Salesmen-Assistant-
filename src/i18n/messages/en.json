@@ -484,6 +484,11 @@
     "assistant": {
       "title": "Assistant conversations",
       "clear": "Delete assistant conversations"
+    },
+    "install": {
+      "title": "App on your phone",
+      "link": "Install the app",
+      "hint": "Short steps for iPhone and Android"
     }
   },
   "currency": {
@@ -1670,5 +1675,31 @@
     "colValue": "Value",
     "colScheme": "Commission plan",
     "back": "History"
+  },
+  "install": {
+    "title": "Put the app on your Home Screen",
+    "body": "Open it from your Home Screen like any app, full screen, without looking for the link.",
+    "step": "Step {n}",
+    "ios": {
+      "title": "iPhone (Safari)",
+      "s1": "Open this page in Safari",
+      "s2": "Tap the Share button at the bottom",
+      "s3": "Choose “Add to Home Screen”",
+      "s4": "Tap “Add” at the top"
+    },
+    "android": {
+      "title": "Android (Chrome)",
+      "s1": "Open this page in Chrome",
+      "s2": "Tap the three dots at the top",
+      "s3": "Choose “Install app” or “Add to Home screen”",
+      "s4": "Tap “Install”"
+    },
+    "installNow": "Install now",
+    "more": "All install steps",
+    "later": "Not now",
+    "dismiss": "Close",
+    "installed": "The app is installed on this phone and you opened it from there.",
+    "pageTitle": "Install the app",
+    "note": "If you cannot find the option, make sure the page is open in Safari on iPhone or Chrome on Android."
   }
 }

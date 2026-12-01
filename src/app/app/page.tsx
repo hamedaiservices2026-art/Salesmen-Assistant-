@@ -14,6 +14,7 @@ import { coverageNeed, coveragePct, coverageTiers } from "@/domain/coverage";
 import { todayNeed } from "@/domain/pace";
 import { loadScheme } from "@/server/repos/month-data";
 import { AppHeader } from "@/ui/components/AppHeader";
+import { InstallCard } from "@/ui/components/InstallGuide";
 import { CoveragePanel } from "@/ui/components/CoveragePanel";
 import { FocusList } from "@/ui/components/FocusList";
 import { LineTabs } from "@/ui/components/LineTabs";
@@ -117,6 +118,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <>
         <AppHeader greeting={greeting} dateLine={dateLine} notificationsLabel={t("notifications")} settingsLabel={tSettings("open")} />
         <main className="flex flex-1 flex-col gap-4 px-5 pb-4 pt-[18px]">
+          <InstallCard />
           <p className="m-0 text-base text-ink-2">{t("noLines")}</p>
           <PrimaryLink href="/app/close">{t("close")}</PrimaryLink>
         </main>
@@ -138,6 +140,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <LineTabs lines={tabs} selectedId={line.lineId} label={t("tabsLabel")} />
         </AppHeader>
         <main className="flex flex-1 flex-col gap-4 px-5 pb-4 pt-[18px]">
+          <InstallCard />
           <CoveragePanel
             label={t("lineLabel", { line: lineName(line) })}
             figures={summary?.figures ?? null}
@@ -226,6 +229,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <LineTabs lines={tabs} selectedId={line.lineId} label={t("tabsLabel")} />
       </AppHeader>
       <main className="flex flex-1 flex-col gap-4 px-5 pb-4 pt-[18px]">
+          <InstallCard />
         {view.targetsFrom && (
           <p role="note" className="m-0 text-[13px] text-ink-2">
             {t("targetsCarried", { month: fmt({ month: "long" }).format(new Date(Date.UTC(view.targetsFrom.year, view.targetsFrom.month - 1, 1))) })}
