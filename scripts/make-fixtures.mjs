@@ -8,7 +8,7 @@ import sharp from "sharp";
 const out = new URL("./fixtures/", import.meta.url);
 mkdirSync(out, { recursive: true });
 
-for (const width of [640, 641, 643, 644, 645]) {
+for (const width of [640, 641, 643, 644, 645, 646]) {
   const height = 480;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
     <rect width="100%" height="100%" fill="#b8b8b8"/>

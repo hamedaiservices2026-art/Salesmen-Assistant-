@@ -619,11 +619,37 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   dec = await body(rep);
   has("once entered, December's own 2,000 target takes over", dec, copy("home.ofTarget").split(" {unit}")[0].replace("{target}", "2,000"));
 
+  step("Zero target means zero: an explicit December 0 is kept and nothing is carried");
+  await gotoDec(admin, "/admin/targets?ym=2026-12");
+  await admin.locator('input[name^="c:"][name$="-cans"]').fill("0");
+  await admin.locator('form:has(input[name="ym"]) button[type="submit"]').click();
+  await admin.locator('[role="status"]', { hasText: /\d|واحد|تارجتين/ }).first().waitFor({ timeout: 20000 });
+  await gotoDec(admin, "/admin/targets?ym=2026-12");
+  const zeroCell = await admin.locator('input[name^="c:"][name$="-cans"]').inputValue();
+  check("the admin's December 0 is stored and shown as 0 (not blank)", zeroCell === "0", "0", zeroCell);
+  const carriedMiddle = copy("admin.targets.carried").split("{month}")[1].split("{from}")[0].trim();
+  check("December no longer says its targets are carried", !(await body(admin)).includes(carriedMiddle), "no carried note", carriedMiddle);
+  await gotoDec(rep, "/app");
+  dec = await body(rep);
+  check("the rep's December cans target is 0, not November's 1,000", !dec.includes(copy("home.ofTarget").split(" {unit}")[0].replace("{target}", "1,000")) && !dec.includes(copy("home.ofTarget").split(" {unit}")[0].replace("{target}", "2,000")), "no 1,000 or 2,000 target", squash(dec));
+  has("the rep sees no target for cans", dec, copy("home.noTarget"));
+
+  step("Commission by category: the cans line joins a category the scheme editor offers");
+  await gotoDec(admin, "/admin/lines");
+  await admin.locator(`tr:has-text("علب اختبار") a:has-text("${copy("admin.lines.actions.edit")}")`).first().click();
+  await admin.waitForURL(/edit=/, { timeout: 15000 });
+  await admin.locator('input[name="groupCode"]').fill("beverage");
+  await admin.locator('form:has(input[name="code"]) button[type="submit"]').first().click();
+  await admin.locator('[role="status"]', { hasText: copy("admin.lines.saved") }).first().waitFor({ timeout: 20000 });
+
   step("January's scheme published ahead does not change December");
   await gotoDec(admin, "/admin/schemes?ym=2027-01");
   has("the January editor says it starts from the scheme in force", await body(admin), copy("admin.schemes.carried").split("{from}")[0].trim());
   const janCard = admin.locator('section[id^="card-"]').first();
   await janCard.locator('input[id$="-label-ar"]').fill("شرائح يناير");
+  const catOption = copy("admin.schemes.card.categoryOption").replace("{name}", "مشروبات");
+  check("the line picker offers the beverage category", (await janCard.locator('select[id$="-line"] option').allInnerTexts()).includes(catOption), catOption, JSON.stringify(await janCard.locator('select[id$="-line"] option').allInnerTexts()));
+  await janCard.locator('select[id$="-line"]').selectOption("group:beverage");
   await admin.getByRole("button", { name: copy("admin.schemes.publish.button"), exact: true }).click();
   await admin.locator("dialog[open]").getByRole("button", { name: copy("admin.schemes.confirm.confirm"), exact: true }).click();
   await admin.locator('[role="status"]', { hasText: copy("admin.schemes.publish.done").split("{version}")[0].trim() }).first().waitFor({ timeout: 20000 });
@@ -631,6 +657,9 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   dec = await body(rep);
   has("December still uses November's scheme", dec, "علب اختبار");
   check("January's scheme is not used in December", !dec.includes("شرائح يناير"), "no January card", squash(dec));
+  await gotoDec(admin, "/admin/schemes?ym=2027-01");
+  const janLine = await admin.locator('section[id^="card-"]').first().locator('select[id$="-line"]').inputValue();
+  check("January's published part names the category (group:beverage)", janLine === "group:beverage", "group:beverage", janLine);
 }
 
 async function cleanup() {

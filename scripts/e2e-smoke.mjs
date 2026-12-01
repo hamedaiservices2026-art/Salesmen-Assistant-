@@ -142,6 +142,54 @@ async function main() {
   has("home shows 1,140", text, "1,140");
   has("home shows 38%", text, "38%");
 
+  // Install guide (plan 4 C1): the one-time card, the iPhone steps, standalone, dismiss, Settings, the manifest.
+  has("home shows the install card", text, "حط التطبيق على شاشة الموبايل");
+  const iphone = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+  });
+  await iphone.addCookies(await ctx.cookies());
+  const ip = await iphone.newPage();
+  await ip.goto(`${base}/app`, { waitUntil: "load" });
+  await ip.getByTestId("install-card").waitFor({ timeout: 15000 });
+  has("on an iPhone the card shows the Safari Share step", await ip.getByTestId("install-card").innerText(), "دوس على زرار المشاركة تحت");
+  has("and the Add to Home Screen step", await ip.getByTestId("install-card").innerText(), "إضافة إلى الشاشة الرئيسية");
+  const standalone = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148" });
+  await standalone.addCookies(await ctx.cookies());
+  await standalone.addInitScript(() => Object.defineProperty(Navigator.prototype, "standalone", { get: () => true }));
+  const sp = await standalone.newPage();
+  await sp.goto(`${base}/app`, { waitUntil: "load" });
+  await sp.waitForTimeout(500);
+  check("opened from the Home Screen, the card is not shown", (await sp.getByTestId("install-card").count()) === 0, "no card", "card shown");
+  await sp.goto(`${base}/app/install`, { waitUntil: "load" });
+  await sp.getByTestId("install-installed").waitFor({ timeout: 15000 });
+  has("and the install page says it is installed", await body(sp), "التطبيق متنزّل على الموبايل ده");
+  await standalone.close();
+  await ip.getByRole("button", { name: "اقفل" }).click();
+  check("closing the card hides it", (await ip.getByTestId("install-card").count()) === 0, "no card", "card shown");
+  await ip.reload({ waitUntil: "load" });
+  await ip.waitForTimeout(500);
+  check("and it stays closed on this phone", (await ip.getByTestId("install-card").count()) === 0, "no card", "card shown");
+  await ip.goto(`${base}/app/settings`, { waitUntil: "load" });
+  await ip.locator('a[href="/app/install"]').click();
+  await ip.waitForURL(/\/app\/install$/, { timeout: 15000 }).catch(() => {});
+  const installText = await body(ip);
+  check("Settings has a permanent Install the app item", path(ip) === "/app/install", "/app/install", ip.url());
+  has("the install page has the iPhone steps", installText, "آيفون (Safari)");
+  has("and the Android steps", installText, "أندرويد (Chrome)");
+  await iphone.close();
+  const manifestRes = await fetch(`${base}/manifest.webmanifest`);
+  const manifest = await manifestRes.json().catch(() => ({}));
+  check("the web manifest opens /app standalone", manifestRes.ok && manifest.display === "standalone" && manifest.start_url === "/app", "standalone /app", JSON.stringify(manifest).slice(0, 200));
+  check("the manifest has the theme colour and 192/512/maskable icons", manifest.theme_color === "#0B4EA2" && (manifest.icons ?? []).map((i) => `${i.sizes}:${i.purpose}`).join(",") === "192x192:any,512x512:any,512x512:maskable", "3 icons", JSON.stringify(manifest.icons));
+  const head = await page.content();
+  check("the page links the manifest and the apple-touch-icon", head.includes('rel="manifest"') && head.includes('rel="apple-touch-icon" href="/icons/apple-touch-icon.png"'), "both links", head.slice(0, 300));
+  check("the page has the iPhone web-app tags and theme colour", head.includes('name="apple-mobile-web-app-title"') && head.includes('name="theme-color" content="#0B4EA2"'), "tags", head.slice(0, 300));
+  for (const icon of ["/icons/apple-touch-icon.png", "/icons/icon-192.png", "/icons/icon-512.png"]) {
+    const r = await fetch(`${base}${icon}`);
+    check(`${icon} is served as a PNG without a session`, r.ok && r.headers.get("content-type") === "image/png", "200 image/png", `${r.status} ${r.headers.get("content-type")}`);
+  }
+
   // Day close: sales only first (money is optional), food is required.
   await page.goto(`${base}/app/close`, { waitUntil: "load" });
   text = await body(page);

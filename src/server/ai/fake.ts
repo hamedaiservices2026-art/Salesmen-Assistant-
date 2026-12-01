@@ -75,6 +75,18 @@ const NOT_JSON_REPORT = "Sure! Here are the numbers: bev 118";
 const SB_TOP = JSON.stringify({ ...salesbuzz.photos[0], reportDate: "2026-11-14" });
 const SB_OVERLAP_ROW = { name: "كينزا كولا - مشروب غازي - 320مل × 24 حبة", qty: "8", unit: "Carton", value: "319.71", confidence: 0.9 };
 const SB_BOTTOM = JSON.stringify({ ...salesbuzz.photos[1], rows: [SB_OVERLAP_ROW, ...salesbuzz.photos[1]!.rows] });
+// Plan 4 D3: a short report of 11 November with one item no line matches (a snack), for the mapping screen.
+const SB_UNMATCHED = JSON.stringify({
+  reportDate: "2026-11-11",
+  screen: "salesbuzz",
+  problem: null,
+  fields: [],
+  rows: [
+    { name: "كينزا كولا - مشروب غازي 250مل*30حبة", qty: "3", unit: "Carton", value: "110.40", confidence: 0.95 },
+    { name: "شيبسي ملح كبير", qty: "2", unit: "Carton", value: "50.00", confidence: 0.95 },
+  ],
+  footer: { totalQty: "5.00", totalValue: "160.40" },
+});
 const SB_BLURRY = '{"reportDate":null,"screen":"other","problem":"blurry","fields":[],"rows":[],"footer":{"totalQty":null,"totalValue":null}}';
 
 const TRANSCRIPT_V1 = "مشروبات مية وعشرين كرتونة، أغذية ٨٢٥٠ ريال، تحصيل عشرين ألف، نقدي خمسة آلاف وخمسمية";
@@ -242,6 +254,7 @@ async function visionReply(image: Uint8Array): Promise<string> {
   if (width === 643) return SB_TOP;
   if (width === 644) return SB_BOTTOM;
   if (width === 645) return SB_BLURRY;
+  if (width === 646) return SB_UNMATCHED;
   return REPORT_A;
 }
 

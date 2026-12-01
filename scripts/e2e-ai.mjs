@@ -42,6 +42,7 @@ const FIXTURE_641 = fileURLToPath(new URL("./fixtures/report-641.jpg", import.me
 const SB_TOP = fileURLToPath(new URL("./fixtures/report-643.jpg", import.meta.url));
 const SB_BOTTOM = fileURLToPath(new URL("./fixtures/report-644.jpg", import.meta.url));
 const SB_BLURRY = fileURLToPath(new URL("./fixtures/report-645.jpg", import.meta.url));
+const SB_UNMATCHED = fileURLToPath(new URL("./fixtures/report-646.jpg", import.meta.url));
 
 // Local-only sample credentials of the demo seed (see src/db/seed.ts); never a real database.
 const DEMO_ADMIN = { email: "admin@demo.test", password: "demo-admin-2026" };
@@ -684,6 +685,32 @@ async function main() {
     check("voice: the Kinza total is the sum, 120", vt.startsWith("120"), "120 …", vt);
     await voicePage.context().close();
   }
+
+  step("12. Mapping screen: a report item no line matches reaches the admin, mapped in one click");
+  await goto(ahmed, "/app/close?date=2026-11-11");
+  await photoButton.click();
+  {
+    const [chooser] = await Promise.all([ahmed.waitForEvent("filechooser", { timeout: 15000 }), galleryButton().click()]);
+    await chooser.setFiles([SB_UNMATCHED]);
+    await analyseButton().click();
+    await ahmed.locator('input[name="draftId"]').waitFor({ state: "attached", timeout: 60000 });
+  }
+  const posted = await ahmed.locator('input[name="unmatched"]').evaluateAll((els) => els.map((e) => e.value));
+  check("the close carries the unmatched item's name only", JSON.stringify(posted) === JSON.stringify(["شيبسي ملح كبير"]), '["شيبسي ملح كبير"]', JSON.stringify(posted));
+  if ((await value(ahmed, "line.food")) === "") await ahmed.fill('input[name="line.food"]', "0");
+  for (let i = 0; i < 12 && (await ahmed.locator('[data-ack="pending"]').count()) > 0; i++) await ahmed.locator('[data-ack="pending"]').first().click();
+  await Promise.all([ahmed.waitForURL(/\/app$/, { timeout: 20000 }), submit.click()]);
+  check("the 11 November photo close confirms", path(ahmed) === "/app", "/app", ahmed.url());
+  await goto(demo, "/admin/ai/mapping");
+  text = await body(demo);
+  has("the admin's mapping screen lists the item", text, "شيبسي ملح كبير");
+  has("seen in one confirmed close", text, copy("admin.ai.mapping.unmatched.seen").match(/one \{([^}]*)\}/)[1].replace("#", "1"));
+  lacks("no quantity or value of the row is shown", text, "50.00");
+  await demo.getByRole("button", { name: copy("admin.ai.mapping.unmatched.mapButton").replace("{name}", "شيبسي ملح كبير").replace("{line}", "أغذية"), exact: true }).click();
+  await demo.locator('[role="status"]', { hasText: copy("admin.ai.mapping.unmatched.notice.mapped") }).first().waitFor({ timeout: 20000 });
+  await demo.getByTestId("unmatched-empty").waitFor({ timeout: 20000 });
+  const foodLabels = await demo.locator('input[name="alias:line:food"]').evaluateAll((els) => els.map((e) => e.value));
+  check("the name is now a label of the food line (the matcher's pattern)", foodLabels.includes("شيبسي ملح كبير"), "شيبسي ملح كبير among the food labels", JSON.stringify(foodLabels));
 
   // ---- Maintenance ran after the uploads and questions without trouble. ----
   step("Server log");
