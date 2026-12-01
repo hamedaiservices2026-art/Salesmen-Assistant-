@@ -130,6 +130,10 @@ describe("a scheme component on a category", () => {
     expect(await setLineActive(admin(), "snack", true, { today: "2026-11-14" })).toEqual({ ok: true });
     const snackBase = { id: "snack", code: "snack", nameAr: "سناكس", nameEn: "Snacks", nameUr: "سنیکس", unit: "cases" as const, kind: "sales" as const };
     expect(await saveLine(admin(), { ...snackBase, groupCode: "beverage" }, { today: "2026-11-14" })).toEqual({ ok: false, errors: { groupCode: "in_scheme" } });
+    // A new line can join the named category in its unit (it adds its own target and sales), not in another unit (the category would stop adding up).
+    const fresh = { code: "bev3", nameAr: "مشروبات 3", nameEn: "Beverages 3", nameUr: "مشروبات 3", kind: "sales" as const, groupCode: "beverage" };
+    expect(await saveLine(admin(), { ...fresh, code: "bevv", unit: "value" }, { today: "2026-11-14" })).toEqual({ ok: false, errors: { groupCode: "in_scheme" } });
+    expect(await saveLine(admin(), { ...fresh, unit: "cases" }, { today: "2026-11-14" })).toMatchObject({ ok: true });
     // Names can still change.
     expect(await saveLine(admin(), { ...base, nameEn: "Bev two" }, { today: "2026-11-14" })).toEqual({ ok: true, id: "bev2" });
     // The category's lines count as in use (their code, unit and kind are fixed).

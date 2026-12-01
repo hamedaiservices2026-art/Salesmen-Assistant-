@@ -214,6 +214,19 @@ export async function saveLine(ctx: Ctx, input: LineInput, opts: LineOpts = {}):
 
       if (input.id === undefined) {
         if (clash) return { ok: false as const, errors: { code: "taken" } };
+        // A new line may join a category a current scheme names only in the category's unit: in
+        // another unit the category would stop adding up (no single unit), changing what it pays.
+        const joins = (input.active ?? true) ? memberOf({ kind: input.kind, groupCode: groupCode ?? null, sumOfGroup: sumOfGroup ?? null }) : null;
+        if (joins !== null) {
+          const named = await namedByCurrentSchemes(db, ctx.companyId, opts.today ?? currentDay(ctx.timeZone));
+          if (named.groupCodes.has(joins)) {
+            const members = await tx
+              .select({ unit: s.targetLines.unit, kind: s.targetLines.kind, groupCode: s.targetLines.groupCode, sumOfGroup: s.targetLines.sumOfGroup })
+              .from(s.targetLines)
+              .where(and(eq(s.targetLines.companyId, ctx.companyId), eq(s.targetLines.active, true), eq(s.targetLines.groupCode, joins)));
+            if (members.some((m) => memberOf(m) !== null && m.unit !== input.unit)) return { ok: false as const, errors: { groupCode: "in_scheme" } };
+          }
+        }
         // `target_lines.id` is one global key across companies, so the id is qualified by the company;
         // inside a company a line is addressed by its code. A code that was changed away from the one
         // its id carries leaves that id behind, so a later line with the old code gets a unique suffix.
