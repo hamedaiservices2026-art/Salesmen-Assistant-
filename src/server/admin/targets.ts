@@ -76,7 +76,7 @@ export async function getTargetGrid(ctx: Ctx, period: { year: number; month: num
     const resolved = resolveTargets(rows.filter((r) => r.userId === rep.id), period.year, period.month, active);
     for (const [lineId, t] of resolved) {
       if (t.year === period.year && t.month === period.month) continue;
-      if (t.amount > 0) carried[targetKey(rep.id, lineId)] = t.amount;
+      carried[targetKey(rep.id, lineId)] = t.amount;
     }
     const from = latestCarried(resolved, period.year, period.month);
     if (from && (!carriedFrom || monthKey(from.year, from.month) > monthKey(carriedFrom.year, carriedFrom.month))) carriedFrom = from;
@@ -112,12 +112,13 @@ export async function applyTargets(ctx: Ctx, input: ApplyTargetsInput, tx?: Db):
 async function applyIn(db: Db, ctx: Ctx, input: ApplyTargetsInput): Promise<ApplyTargetsResult> {
   const { year, month } = input;
   const wanted = new Map<string, TargetEntry>();
-  // A target of 0 means nothing to the rep screens (no_target), so it is stored as no target at all.
+  // `null` removes a target (blank cell: not entered). An explicit 0 is stored: it is a real target
+  // of zero, and it marks the month as entered for the rep so nothing is carried into it (B3).
   for (const e of input.entries) {
     wanted.set(targetKey(String(e.userId), String(e.lineId)), {
       userId: String(e.userId),
       lineId: String(e.lineId),
-      amount: e.amount === 0 ? null : e.amount,
+      amount: e.amount,
     });
   }
   if (wanted.size === 0) return { ok: true, changed: 0 };

@@ -117,9 +117,11 @@ export async function loadLines(ctx: Ctx, opts: { includeInactive?: boolean } = 
 }
 
 /**
- * The rep's target per line for the month, carried forward (`resolveTargets`): the month's own row,
- * else the latest earlier month's row for that line. Only an active line is carried; a month's own
- * row always counts. `from`: the latest month a target was carried from, or null when none was.
+ * The rep's target per line for the month (`resolveTargets`): once the month has any row of its own,
+ * only that month's rows (an explicit 0 is a real zero, a line without a row has no target); else each
+ * line carried from the latest earlier month's row. Only an active line is carried; a month's own row
+ * always counts. A present key with 0 is a stored zero, a missing key is no target. `from`: the latest
+ * month a target was carried from, or null when none was.
  */
 export async function loadTargets(
   ctx: Ctx,

@@ -15,16 +15,22 @@ export type TargetRow = { lineId: string; year: number; month: number; amount: n
 export type ResolvedTarget = { amount: number; year: number; month: number };
 
 /**
- * The rep's target per line for (year, month): that month's row when there is one, else the row of
- * the latest earlier month that has one for that line (per line). `lines`, when given, limits it to
- * those line ids (an inactive line is not carried). A line with no row up to the month has no target.
+ * The rep's target per line for (year, month). Pass one rep's rows.
+ * - Once the month has ANY row of its own (any line, an explicit 0 included), only that month's rows
+ *   count: a line without a row that month has no target, and a stored 0 is a real zero (B3, "zero
+ *   target means zero"). Nothing is carried into such a month.
+ * - A month with no row of its own carries per line: the row of the latest earlier month that has
+ *   one for that line.
+ * `lines`, when given, limits the result to those line ids (an inactive line is not carried). A line
+ * with no row up to the month has no target.
  */
 export function resolveTargets(rows: readonly TargetRow[], year: number, month: number, lines?: ReadonlySet<string>): Map<string, ResolvedTarget> {
   const wanted = monthKey(year, month);
   const out = new Map<string, ResolvedTarget>();
+  const hasOwn = rows.some((r) => r.year === year && r.month === month);
   for (const r of rows) {
     const k = monthKey(r.year, r.month);
-    if (k > wanted || (lines && !lines.has(r.lineId))) continue;
+    if (k > wanted || (hasOwn && k !== wanted) || (lines && !lines.has(r.lineId))) continue;
     const have = out.get(r.lineId);
     if (!have || monthKey(have.year, have.month) < k) out.set(r.lineId, { amount: r.amount, year: r.year, month: r.month });
   }

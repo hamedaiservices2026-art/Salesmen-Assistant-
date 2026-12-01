@@ -205,13 +205,16 @@ describe("applyTargets", () => {
 });
 
 describe("applyTargets: zero, cap, transactions, concurrency", () => {
-  it("treats 0 as removal and logs new null", async () => {
+  it("stores 0 as a real target of zero (B3) and logs it; blank (null) still removes", async () => {
     expect(await apply([{ userId: "ahmed", lineId: "bev", amount: 0 }])).toEqual({ ok: true, changed: 1 });
-    expect(await bevOfAhmed()).toBeUndefined();
+    expect((await bevOfAhmed())?.amount).toBe(0);
     const [c] = await db.select().from(s.targetChanges);
-    expect(c).toMatchObject({ oldAmount: 3000, newAmount: null });
-    // and 0 where nothing is stored is no change
+    expect(c).toMatchObject({ oldAmount: 3000, newAmount: 0 });
+    // the same 0 again is no change
     expect(await apply([{ userId: "ahmed", lineId: "bev", amount: 0 }])).toEqual({ ok: true, changed: 0 });
+    // null removes the stored 0
+    expect(await apply([{ userId: "ahmed", lineId: "bev", amount: null }])).toEqual({ ok: true, changed: 1 });
+    expect(await bevOfAhmed()).toBeUndefined();
   });
 
   it("caps a value amount at 100,000,000,000 and a case count at 100,000,000 (R26)", async () => {

@@ -33,15 +33,38 @@ describe("targets carried forward into a month without its own", () => {
     expect(nov.targetsFrom).toBeNull();
   });
 
-  it("the admin's December target takes over at once, per line; the others stay carried", async () => {
+  it("B3: once the admin enters any December target for the rep, only December's targets count", async () => {
     expect(await applyTargets(admin(), { year: 2026, month: 12, source: "form", entries: [{ userId: seed.repId, lineId: "bev", amount: 3500 }] })).toEqual({ ok: true, changed: 1 });
     const view = await getMonthView(ahmed(), DEC);
     expect(view.lines.find((l) => l.lineId === "bev")?.target).toBe(3500);
-    expect(view.lines.find((l) => l.lineId === "food")?.target).toBe(18_000_000);
-    expect(view.targetsFrom).toEqual({ year: 2026, month: 11 });
+    // food was not entered for December: no target (not November's), and nothing says "carried".
+    expect(view.lines.find((l) => l.lineId === "food")?.target).toBe(0);
+    expect(view.lines.find((l) => l.lineId === "food")?.pace.status).toBe("no_target");
+    expect(view.targetsFrom).toBeNull();
+    // Another rep without December rows still carries November.
+    const khaled = await getMonthView({ ...ahmed(), userId: "khaled" }, DEC);
+    expect(khaled.lines.find((l) => l.lineId === "food")?.target).toBe(18_000_000);
     // November is not touched by a December target.
     const nov = await getMonthView(ahmed(), { year: 2026, month: 11, today: "2026-11-14" });
     expect(nov.lines.find((l) => l.lineId === "bev")?.target).toBe(3000);
+  });
+
+  it("B3: an explicit December 0 is a real zero: no carry from November, commission input target 0", async () => {
+    expect(await applyTargets(admin(), { year: 2026, month: 12, source: "form", entries: [{ userId: seed.repId, lineId: "bev", amount: 0 }] })).toEqual({ ok: true, changed: 1 });
+    const { targets, from } = await loadTargets(ahmed(), 2026, 12);
+    expect(targets.get("bev")).toBe(0);
+    expect(targets.has("bev")).toBe(true);
+    expect(targets.has("food")).toBe(false);
+    expect(from).toBeNull();
+    const view = await getMonthView(ahmed(), DEC);
+    expect(view.lines.find((l) => l.lineId === "bev")?.target).toBe(0);
+    const comm = await getCommissionView(ahmed(), DEC);
+    expect(comm.scheme?.id).toBe("scheme-2026-11");
+    // the grid shows the stored 0, and nothing carried for Ahmed
+    const grid = await getTargetGrid(admin(), { year: 2026, month: 12 });
+    expect(grid.amounts[`${seed.repId}|bev`]).toBe(0);
+    expect(grid.carried[`${seed.repId}|food`]).toBeUndefined();
+    expect(grid.carried[`khaled|food`]).toBe(18_000_000);
   });
 
   it("chains: January still uses November when December has nothing", async () => {

@@ -896,7 +896,7 @@
     },
     "targets": {
       "title": "Monthly targets",
-      "subtitle": "One target per rep and line for the month. Leave a cell empty to remove that target.",
+      "subtitle": "One target per rep and line for the month. An empty cell means no target; type 0 for a target of zero. Once any target of the month is entered for a rep, only that month's targets count for him.",
       "monthNav": "Month",
       "prevMonth": "Previous month",
       "nextMonth": "Next month",

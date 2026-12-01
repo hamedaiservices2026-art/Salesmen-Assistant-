@@ -57,8 +57,8 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
   // the month's rows (until then the reps' screens use the carried figures anyway).
   const shown = { ...grid.carried, ...grid.amounts };
   const cells = Object.fromEntries(
-    // A stored 0 (from before zero meant "no target") shows as an empty cell, never "0".
-    Object.entries(shown).filter(([, amount]) => amount > 0).map(([key, amount]) => {
+    // A stored 0 is a real target of zero and shows as "0"; a missing key (not entered) stays empty.
+    Object.entries(shown).map(([key, amount]) => {
       const lineId = key.slice(key.indexOf("|") + 1);
       return [key, formatAmount(amount, unitOf.get(lineId) ?? "cases")];
     }),

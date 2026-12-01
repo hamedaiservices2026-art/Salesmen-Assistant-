@@ -32,6 +32,26 @@ describe("resolveTargets: a month without its own targets uses the latest earlie
     expect(resolveTargets(rows, 2026, 8).size).toBe(0);
   });
 
+  it("B3: once the month has any row for the rep, only that month's rows count (an explicit 0 is a real 0)", () => {
+    const dec = resolveTargets([...rows, { lineId: "a", year: 2026, month: 12, amount: 0 }], 2026, 12);
+    expect(dec.get("a")).toEqual({ amount: 0, year: 2026, month: 12 });
+    // b had a September row: not carried, because December has its own rows.
+    expect(dec.has("b")).toBe(false);
+    expect([...dec.keys()]).toEqual(["a"]);
+  });
+
+  it("B3: a month's own row for another line also stops the carry of every line", () => {
+    const dec = resolveTargets([...rows, { lineId: "b", year: 2026, month: 12, amount: 40 }], 2026, 12);
+    expect(dec.get("b")).toEqual({ amount: 40, year: 2026, month: 12 });
+    expect(dec.has("a")).toBe(false);
+  });
+
+  it("B3: a carried 0 is carried as 0 (the earlier month's explicit zero)", () => {
+    const dec = resolveTargets([{ lineId: "a", year: 2026, month: 11, amount: 0 }, { lineId: "b", year: 2026, month: 11, amount: 5 }], 2026, 12);
+    expect(dec.get("a")).toEqual({ amount: 0, year: 2026, month: 11 });
+    expect(dec.get("b")?.amount).toBe(5);
+  });
+
   it("ignores rows of a line not in the given set (a line turned off)", () => {
     expect([...resolveTargets(rows, 2026, 12, new Set(["a"])).keys()]).toEqual(["a"]);
   });
