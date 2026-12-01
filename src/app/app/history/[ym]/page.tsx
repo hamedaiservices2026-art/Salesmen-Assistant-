@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileText } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { requireCtx } from "@/server/auth/guard";
 import { getCompanyPrefs } from "@/server/repos/company";
@@ -27,8 +27,9 @@ export default async function HistoryMonthPage({
   if (!parsed) notFound();
   const { year, month } = parsed;
 
-  const [t, tPhoto, tRoot, locale, closed, selling, lines, prefs, firstClose] = await Promise.all([
+  const [t, tSt, tPhoto, tRoot, locale, closed, selling, lines, prefs, firstClose] = await Promise.all([
     getTranslations("history"),
+    getTranslations("statement"),
     getTranslations("close.photo"),
     getTranslations(),
     getLocale(),
@@ -73,6 +74,13 @@ export default async function HistoryMonthPage({
           {t("back")}
         </Link>
         <h1 className="m-0 text-[18px] font-bold">{title}</h1>
+        <Link
+          href={`/app/statement?ym=${ym}`}
+          className="flex min-h-11 w-fit items-center gap-1.5 text-[14px] font-semibold text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <FileText aria-hidden="true" size={18} strokeWidth={1.8} />
+          {tSt("open")}
+        </Link>
       </header>
       <main className="flex flex-1 flex-col gap-3 px-5 pb-4 pt-[18px]">
         {rows.length === 0 ? (

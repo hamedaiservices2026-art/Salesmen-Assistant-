@@ -191,6 +191,32 @@ async function main() {
   const days = await page.locator('main ul[aria-label] > li > h2').allInnerTexts();
   check("history has the 14 Nov row", days.some((d) => /\s14$/.test(d.trim())), "a day row ending in 14", JSON.stringify(days));
 
+  // Monthly statement: reached from the history month, the engine's commission, sales by line, the days.
+  await page.locator('header a[href="/app/statement?ym=2026-11"]').click();
+  await page.waitForURL(/\/app\/statement\?ym=2026-11/, { timeout: 15000 }).catch(() => {});
+  check("the history month links to its statement", path(page) === "/app/statement", "/app/statement", page.url());
+  const stText = await body(page);
+  has("the statement is titled", stText, "كشف الشهر");
+  hasToken("the statement shows the month's beverages (1,270 cases)", stText, "1,270");
+  hasToken("the statement shows the food sales (91,050.50)", stText, "91,050.50");
+  has("the statement says the figures are so far", stText, "الأرقام لحد النهارده");
+  const stTotal = (await page.locator('[data-testid="statement-total"] bdi').innerText()).trim();
+  await page.goto(`${base}/app/commission`, { waitUntil: "load" });
+  const earned = (await page.locator("header dl dd bdi").first().innerText()).trim();
+  check("the statement's commission equals the commission screen's earned so far", stTotal === earned, earned, stTotal);
+  await page.goto(`${base}/app/statement?ym=2026-11`, { waitUntil: "load" });
+  check("the statement's commission lists the four scheme items", (await page.locator('[data-testid="statement-commission"] > li').count()) === 5, "4 items + total", await page.locator('[data-testid="statement-commission"] > li').count());
+  check("the daily table runs to today (14 rows)", (await page.locator('[data-testid="statement-daily"] tbody tr').count()) === 14, "14", await page.locator('[data-testid="statement-daily"] tbody tr').count());
+  check("closed days: 12", (await page.locator('[data-testid="statement-daysClosed"]').innerText()).trim() === "12", "12", await page.locator('[data-testid="statement-daysClosed"]').innerText());
+  check("the print button is there", (await page.locator("button", { hasText: "اطبع أو احفظ PDF" }).count()) === 1, "1 button", "none");
+  check("a rep never gets the rep picker", (await page.locator('select[name="rep"]').count()) === 0, "no rep select", "a rep select");
+  await page.emulateMedia({ media: "print" });
+  check("on paper the bottom navigation and the picker are hidden", !(await page.locator("nav").first().isVisible()) && !(await page.locator('select[name="ym"]').isVisible()), "hidden", "visible");
+  await page.emulateMedia({ media: "screen" });
+  const foreignRep = await page.goto(`${base}/app/statement?rep=omar&ym=2026-11`, { waitUntil: "load" });
+  check("a rep asking for another rep's statement gets 404", foreignRep?.status() === 404, "404", foreignRep?.status());
+  hasNoToken("and sees none of that rep's figures", await body(page), "770");
+
   // Language: English, then back to Arabic.
   await page.goto(`${base}/app/settings`, { waitUntil: "load" });
   await Promise.all([page.waitForLoadState("load"), page.click('button[name="locale"][value="en"]')]);
@@ -235,6 +261,7 @@ async function main() {
     // path, a figure Ahmed's own session shows there, the other rep's own marker
     { p: "/app/close?date=2026-11-12", control: ["106"], marker: "مبيعات" },
     { p: "/app/history/2026-11", control: ["118", "8,100"], marker: "مبيعات" },
+    { p: "/app/statement?ym=2026-11", control: ["1,270", "118"], marker: "مبيعات" },
   ];
   const ahmedFigures = ["118", "8,100", "1,140", "1,270", "106"];
   for (const { p, control, marker } of pages) {
@@ -248,6 +275,9 @@ async function main() {
     has(`other rep's ${p} shows their own line`, other.text, marker);
     for (const f of ahmedFigures) hasNoToken(`${p} hides ${f} from the other company`, other.text, f);
   }
+  const crossCompany = await page2.goto(`${base}/app/statement?rep=ahmed&ym=2026-11`, { waitUntil: "load" });
+  check("the other company's rep asking for Ahmed's statement gets 404", crossCompany?.status() === 404, "404", crossCompany?.status());
+  for (const f of ahmedFigures) hasNoToken(`Ahmed's statement hides ${f} from the other company`, await page2.locator("body").innerText(), f);
 
   // Private photos under `next start`: sharp loads in the production build, a JPEG goes up through
   // POST /app/files and comes back from GET /files/<id> with the photo headers; nobody else gets it.

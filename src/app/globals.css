@@ -20,3 +20,29 @@ body {
 html[lang="ur"] .admin-console :where(h1, h2, h3, p, span, label, th, td, a, button, option, output) {
   line-height: 2;
 }
+
+/* Print (the monthly statement's "Print or save as PDF"): only the page's content on white paper,
+   no navigation, sidebar or buttons; sections are not split across pages where avoidable. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body,
+  .admin-console {
+    background: #fff;
+  }
+  nav,
+  aside,
+  .no-print {
+    display: none !important;
+  }
+  .statement table {
+    font-size: 11px;
+  }
+  .statement tr {
+    break-inside: avoid;
+  }
+  .statement .overflow-x-auto {
+    overflow: visible;
+  }
+}

@@ -57,6 +57,7 @@ function containsToken(text, figure) {
   return new RegExp(`(?<![\\d,.])${esc}(?!\\d|[,.]\\d)`).test(text);
 }
 const hasToken = (name, text, figure) => check(name, containsToken(text, figure), `token "${figure}"`, squash(text));
+const hasNoToken = (name, text, figure) => check(name, !containsToken(text, figure), `no token "${figure}"`, `found "${figure}"`);
 
 function run(cmd, args, env = {}) {
   const r = spawnSync(cmd, args, { stdio: ["ignore", "pipe", "inherit"], encoding: "utf8", env: { ...process.env, ...env } });
@@ -551,6 +552,50 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   check("a rep session gets no template file", tpl.status() >= 300 && !tplType.includes("spreadsheet"), "a redirect, no xlsx", `${tpl.status()} ${tplType}`);
   await goto(ahmed, "/admin/users");
   check("a rep session cannot read /admin/users", path(ahmed) !== "/admin/users", "redirected away", ahmed.url());
+
+  step("Monthly statement: the supervisor's team, the admin's any rep, the Excel export");
+  await goto(sami, "/app/team");
+  check("the team page links each rep to his statement", (await sami.locator('a[href="/app/statement?rep=ahmed"]').count()) === 1, "a link for Ahmed", "none");
+  await goto(sami, "/app/statement?rep=ahmed&ym=2026-11");
+  const samiSt = await body(sami);
+  has("the supervisor reads Ahmed's November statement", samiSt, `أحمد · نوفمبر 2026`);
+  check("the supervisor gets a rep picker", (await sami.locator('select[name="rep"] option').count()) === 3, "himself, Ahmed and Khaled", await sami.locator('select[name="rep"] option').allInnerTexts());
+  const samiOmar = await sami.goto(`${base}/app/statement?rep=omar&ym=2026-11`, { waitUntil: "load" });
+  check("a supervisor asking for a rep outside his team gets 404", samiOmar?.status() === 404, "404", samiOmar?.status());
+  hasNoToken("and sees none of Omar's figures", await body(sami), "770");
+  const ahmedKhaled = await ahmed.goto(`${base}/app/statement?rep=khaled&ym=2026-11`, { waitUntil: "load" });
+  check("a rep asking for a teammate's statement gets 404", ahmedKhaled?.status() === 404, "404", ahmedKhaled?.status());
+  await goto(demo, "/admin");
+  check("the admin console links the statements", (await demo.locator('aside a[href="/admin/statement"]').count()) === 1, "a nav link", "none");
+  await goto(demo, "/admin/statement?rep=omar&ym=2026-11");
+  const omarSt = await body(demo);
+  has("the admin reads Omar's statement", omarSt, "عمر · نوفمبر 2026");
+  hasToken("Omar's beverages are 770 cases (70 on each of 11 days)", omarSt, "770");
+  check("closed days: 11", (await demo.locator('[data-testid="statement-daysClosed"]').innerText()).trim() === "11", "11", await demo.locator('[data-testid="statement-daysClosed"]').innerText());
+  await demo.emulateMedia({ media: "print" });
+  check("on paper the admin sidebar and the picker are hidden", !(await demo.locator("aside").isVisible()) && !(await demo.locator('select[name="rep"]').isVisible()), "hidden", "visible");
+  await demo.emulateMedia({ media: "screen" });
+  const fetchIn = (pg, url) =>
+    pg.evaluate(async (u) => {
+      const r = await fetch(u);
+      return { status: r.status, type: r.headers.get("content-type") ?? "", disposition: r.headers.get("content-disposition") ?? "", bytes: Array.from(new Uint8Array(await r.arrayBuffer())) };
+    }, url);
+  const xlsx = await fetchIn(demo, "/admin/statement/export?rep=omar&ym=2026-11");
+  check("the admin exports the statement as .xlsx", xlsx.status === 200 && xlsx.type.includes("spreadsheetml") && xlsx.disposition === 'attachment; filename="statement-2026-11.xlsx"', "200 xlsx attachment", `${xlsx.status} ${xlsx.type} ${xlsx.disposition}`);
+  {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(xlsx.bytes));
+    check("the workbook has a summary and a daily sheet", JSON.stringify(wb.worksheets.map((w) => w.name)) === JSON.stringify(["الملخص", "الأيام"]), "الملخص, الأيام", wb.worksheets.map((w) => w.name).join(", "));
+    check("both sheets read right to left", wb.worksheets.every((w) => w.views[0]?.rightToLeft === true), "rightToLeft", "left to right");
+    let formulas = 0;
+    for (const w of wb.worksheets) w.eachRow((r) => r.eachCell((c) => (formulas += c.type === ExcelJS.ValueType.Formula ? 1 : 0)));
+    check("no cell is a formula", formulas === 0, "0", formulas);
+    check("the daily sheet has a header and the days up to today (14 Nov)", wb.getWorksheet("الأيام").rowCount === 15, "15 rows", wb.getWorksheet("الأيام").rowCount);
+  }
+  const foreignXlsx = await fetchIn(demo, "/admin/statement/export?rep=other-rep&ym=2026-11");
+  check("another company's rep cannot be exported (404)", foreignXlsx.status === 404 && !foreignXlsx.type.includes("spreadsheet"), "404", `${foreignXlsx.status} ${foreignXlsx.type}`);
+  const repXlsx = await fetchIn(ahmed, "/admin/statement/export?rep=ahmed&ym=2026-11");
+  check("a rep session gets no statement file", !repXlsx.type.includes("spreadsheet"), "no xlsx", repXlsx.type);
 
   // ---- December: November's targets and scheme carry forward until December's are entered. ----
   step("December: the pilot rep and admin see November's targets and scheme carried");

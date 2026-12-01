@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileText } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { requireCtx } from "@/server/auth/guard";
 import { getCompanyPrefs } from "@/server/repos/company";
@@ -15,8 +15,9 @@ import { INTL_TAG } from "@/ui/intl-tag";
 
 export default async function HistoryPage() {
   const ctx = await requireCtx();
-  const [t, tRoot, locale, months, lines, prefs] = await Promise.all([
+  const [t, tSt, tRoot, locale, months, lines, prefs] = await Promise.all([
     getTranslations("history"),
+    getTranslations("statement"),
     getTranslations(),
     getLocale(),
     getHistoryMonths(ctx),
@@ -41,6 +42,13 @@ export default async function HistoryPage() {
       <header className="flex flex-col gap-0.5 bg-brand px-5 py-4 text-white">
         <h1 className="m-0 text-[18px] font-bold">{t("title")}</h1>
         <p className="m-0 text-[12.5px] text-on-brand-2">{t("sub")}</p>
+        <Link
+          href="/app/statement"
+          className="flex min-h-11 w-fit items-center gap-1.5 text-[14px] font-semibold text-white underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <FileText aria-hidden="true" size={18} strokeWidth={1.8} />
+          {tSt("open")}
+        </Link>
       </header>
       <main className="flex flex-1 flex-col gap-3 px-5 pb-4 pt-[18px]">
         {months.length === 0 ? (

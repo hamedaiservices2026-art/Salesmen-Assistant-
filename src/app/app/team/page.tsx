@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { FileText } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { coverageDays } from "@/domain/coverage";
 import { lineName as localLineName } from "@/domain/lines";
@@ -17,10 +19,11 @@ const DAYS_BACK = 14;
 /** A supervisor's team: his reps, each with the latest coverage per coverage line and a form to update it. */
 export default async function TeamPage() {
   const ctx = await requireRole(["supervisor"]);
-  const [t, tc, home, locale] = await Promise.all([
+  const [t, tc, home, tSt, locale] = await Promise.all([
     getTranslations("team"),
     getTranslations("coverage"),
     getTranslations("home"),
+    getTranslations("statement"),
     getLocale(),
   ]);
   const today = currentDay(ctx.timeZone);
@@ -44,12 +47,20 @@ export default async function TeamPage() {
       <main className="flex flex-1 flex-col gap-4 px-5 pb-4 pt-[18px]">
         {reps.length === 0 && <p className="m-0 text-base text-ink-2">{t("empty")}</p>}
         {reps.length > 0 && coverageLines.length === 0 && <p className="m-0 text-base text-ink-2">{t("noLines")}</p>}
-        {coverageLines.length > 0 &&
-          reps.map((rep) => (
+        {reps.map((rep) => (
             <section key={rep.id} aria-label={rep.name} className="flex flex-col gap-4 rounded-[14px] border border-line px-4 py-4">
-              <h2 className="m-0 text-[17px] font-bold">
-                <bdi>{rep.name}</bdi>
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="m-0 text-[17px] font-bold">
+                  <bdi>{rep.name}</bdi>
+                </h2>
+                <Link
+                  href={`/app/statement?rep=${encodeURIComponent(rep.id)}`}
+                  className="flex min-h-11 items-center gap-1.5 text-[14px] font-semibold text-brand no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  <FileText aria-hidden="true" size={18} strokeWidth={1.8} />
+                  {tSt("open")}
+                </Link>
+              </div>
               {coverageLines.map((l) => {
                 const info = rep.coverage.get(l.lineId);
                 const summary = info ? coverageSummary(tc, info, dateFmt.format(new Date(`${info.asOf}T00:00:00Z`))) : null;

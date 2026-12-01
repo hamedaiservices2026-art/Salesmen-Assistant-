@@ -1,4 +1,4 @@
-import { Building2, Award, Gift, LayoutGrid, Target, Settings, Upload, Users, BookOpen, MapPinned, ListTree, Star, Sparkles, type LucideIcon } from "lucide-react";
+import { Building2, FileText, Award, Gift, LayoutGrid, Target, Settings, Upload, Users, BookOpen, MapPinned, ListTree, Star, Sparkles, type LucideIcon } from "lucide-react";
 import type { Role } from "@/server/auth/roles";
 
 export type NavItem = { href: string; key: string; Icon: LucideIcon };
@@ -8,6 +8,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/users", key: "users", Icon: Users },
   { href: "/admin/lines", key: "lines", Icon: ListTree },
   { href: "/admin/targets", key: "targets", Icon: Target },
+  { href: "/admin/statement", key: "statement", Icon: FileText },
   { href: "/admin/coverage", key: "coverage", Icon: MapPinned },
   { href: "/admin/focus", key: "focus", Icon: Star },
   { href: "/admin/schemes", key: "schemes", Icon: Gift },

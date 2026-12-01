@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, min } from "drizzle-orm";
 import { inRetention } from "@/server/files/files";
 import type { ISODate } from "@/domain/calendar";
-import { evaluateScheme } from "@/domain/commission";
+import { evaluateScheme, type Evaluation } from "@/domain/commission";
 import { reconcile } from "@/domain/reconciliation";
 import * as s from "@/db/schema";
 import type { Ctx } from "@/server/ctx";
@@ -9,9 +9,11 @@ import { currentDay } from "@/server/today";
 import {
   loadCalendar,
   loadMonthTotals,
-  loadScheme,
+  loadSchemeInForce,
   monthBounds,
   schemeInput,
+  type MonthTotals,
+  type SchemeInForce,
 } from "./month-data";
 
 export type HistoryMonth = {
@@ -33,6 +35,8 @@ export type HistoryDay = {
   cashToHandOver: number;
   /** Whether the rep entered any money (false: a close with sales only; `cashToHandOver` is then 0, "not entered"). */
   moneyEntered: boolean;
+  /** The day's money as stored (all 0 when `moneyEntered` is false). */
+  money: { cashSales: number; creditSales: number; collections: number; expenses: number };
   /** Created by an admin's upload and not yet confirmed by the rep: an open day. */
   draft: boolean;
   /** The day's returns that have photos (not deleted), in return order; absent when none has any. */
@@ -40,7 +44,7 @@ export type HistoryDay = {
 };
 
 /** Months in which the rep has a close or a target, newest first. */
-async function activeMonths(
+export async function activeMonths(
   ctx: Ctx,
 ): Promise<{ year: number; month: number }[]> {
   const [targetRows, closeRows] = await Promise.all([
@@ -81,15 +85,7 @@ export async function getHistoryMonths(
   const months = (await activeMonths(ctx)).filter((m) => m.year * 100 + m.month <= Number(thisMonth.replace("-", "")));
   return Promise.all(
     months.map(async ({ year, month }) => {
-      const key = `${year}-${String(month).padStart(2, "0")}`;
-      const past = key < thisMonth;
-      // A past month's published scheme is evaluated on all of the company's lines, the ones turned off
-      // since included, so turning a line off never rewrites what that month paid (R23a).
-      const [totals, scheme, allTotals] = await Promise.all([
-        loadMonthTotals(ctx, year, month),
-        loadScheme(ctx, year, month),
-        past ? loadMonthTotals(ctx, year, month, { includeInactive: true }) : null,
-      ]);
+      const { totals, evaluation, tooLarge } = await monthCommission(ctx, year, month, today);
       const lines = totals.lines.map((l) => {
         const target = totals.targets.get(l.lineId) ?? 0;
         const achieved = totals.achieved.get(l.lineId) ?? 0;
@@ -98,20 +94,51 @@ export async function getHistoryMonths(
           pct: target > 0 ? Math.floor((achieved * 100) / target) : null,
         };
       });
-      const asOf = past ? monthBounds(year, month).end : today;
-      let commission: number | null = null;
-      let tooLarge = false;
-      if (scheme) {
-        try {
-          commission = evaluateScheme(scheme, schemeInput(allTotals ?? totals), { asOf }).total;
-        } catch (e) {
-          if (!(e instanceof RangeError)) throw e;
-          tooLarge = true;
-        }
-      }
-      return { year, month, lines, commission, tooLarge };
+      return { year, month, lines, commission: evaluation ? evaluation.total : null, tooLarge };
     }),
   );
+}
+
+export type MonthCommission = {
+  /** The month's figures on its active lines (what the rep's screens show). */
+  totals: MonthTotals;
+  /** A past month: the figures on every line, the ones turned off since included (what the scheme was evaluated on); null for the current month. */
+  allTotals: MonthTotals | null;
+  scheme: SchemeInForce | null;
+  /** The commission engine's result: null without a scheme in force, or when too large. */
+  evaluation: Evaluation | null;
+  tooLarge: boolean;
+  past: boolean;
+  asOf: ISODate;
+};
+
+/**
+ * The month's commission exactly as the history screen and the monthly statement show it: the
+ * scheme and targets in force for that month (carried forward by month), evaluated as of the month's
+ * last day for a past month and as of today for the current one.
+ */
+export async function monthCommission(ctx: Ctx, year: number, month: number, today: ISODate): Promise<MonthCommission> {
+  const key = `${year}-${String(month).padStart(2, "0")}`;
+  const past = key < today.slice(0, 7);
+  // A past month's published scheme is evaluated on all of the company's lines, the ones turned off
+  // since included, so turning a line off never rewrites what that month paid (R23a).
+  const [totals, scheme, allTotals] = await Promise.all([
+    loadMonthTotals(ctx, year, month),
+    loadSchemeInForce(ctx, year, month),
+    past ? loadMonthTotals(ctx, year, month, { includeInactive: true }) : null,
+  ]);
+  const asOf = past ? monthBounds(year, month).end : today;
+  let evaluation: Evaluation | null = null;
+  let tooLarge = false;
+  if (scheme) {
+    try {
+      evaluation = evaluateScheme({ id: scheme.id, name: scheme.name, components: scheme.components }, schemeInput(allTotals ?? totals), { asOf });
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
+      tooLarge = true;
+    }
+  }
+  return { totals, allTotals, scheme, evaluation, tooLarge, past, asOf };
 }
 
 /** The rep's closes in a month, newest first, with per-line amounts and cash to hand over. */
@@ -176,6 +203,7 @@ export async function getHistoryDays(
       admin: adminByClose.get(c.id) ?? {},
       cashToHandOver: reconcile(c).cashToHandOver,
       moneyEntered: c.moneyEntered,
+      money: { cashSales: c.cashSales, creditSales: c.creditSales, collections: c.collections, expenses: c.expenses },
       draft: c.status === "draft",
       ...(photos ? { returnPhotos: photos } : {}),
     };

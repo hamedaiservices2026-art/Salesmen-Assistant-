@@ -10,6 +10,7 @@ import { plainText } from "@/domain/assistant/plain";
 import { classifyTopic, type Topic } from "@/domain/assistant/topics";
 import { stripInvisible } from "@/domain/ai/aliases";
 import { todayIn, type ISODate } from "@/domain/calendar";
+import { currentDay } from "@/server/today";
 import { assertOwnContext, assertRole } from "@/server/auth/roles";
 import type { Ctx } from "@/server/ctx";
 import { aiAvailability } from "@/server/ai/availability";
@@ -208,7 +209,8 @@ async function askOnce(ctx: Ctx, input: AskInput, opts: AskOpts): Promise<AskRes
   let question = q.text;
 
   const now = opts.now ?? new Date();
-  const today = opts.today ?? todayIn(ctx.timeZone, now);
+  // The same company day as every other screen (`currentDay`), unless the caller pins the clock.
+  const today = opts.today ?? (opts.now ? todayIn(ctx.timeZone, now) : currentDay(ctx.timeZone));
   const config = opts.config ?? readAiConfig(process.env);
   const t = opts.t ?? catalogTranslator(ctx.locale);
   const topic: Topic = explain ? "incentive" : classifyTopic(question);

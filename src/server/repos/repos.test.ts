@@ -364,6 +364,7 @@ describe("history", () => {
       admin: {},
       draft: false,
       moneyEntered: true,
+      money: { cashSales: 474_000, creditSales: 316_000, collections: 1_900_000, expenses: 0 },
       cashToHandOver: 474_000 + 1_900_000,
     });
     const other = await getHistoryDays(await otherRep(), 2026, 11);
