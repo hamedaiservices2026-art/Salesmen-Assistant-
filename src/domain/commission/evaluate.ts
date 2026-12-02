@@ -265,7 +265,7 @@ export function evaluateScheme(scheme: Scheme, input: SchemeInput, opts: EvalOpt
     for (const target of new Set(m.appliesTo)) {
       const r = byId.get(target);
       if (!r || winner.get(target)?.id !== m.id) continue;
-      const more = safe(mulDivRound(r.amount, m.factorTenths, 10) - r.amount);
+      const more = safe(safe(mulDivRound(r.amount, m.factorTenths, 10)) - r.amount);
       base = safe(base + r.amount);
       extra = safe(extra + more);
       withExtra.set(target, safe(withExtra.get(target)! + more));

@@ -36,7 +36,7 @@ function focusLeaves(condition: Condition): { focusItemId: string; min: number }
 }
 
 /**
- * Input with every line at least at target and every focus item named by a bonus or gate condition
+ * Input with every line at least at target and every focus item named by a bonus, gate or multiplier condition
  * (directly or inside an `all`) at least at its minimum. A bonus already expired at `opts.asOf` is skipped.
  */
 export function inputAtFullTarget(scheme: Scheme, input: SchemeInput, opts: EvalOptions = {}): SchemeInput {
