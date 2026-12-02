@@ -1544,7 +1544,25 @@
     "subtitle": "{count, plural, one {# نمائندہ} other {# نمائندے}}",
     "empty": "ابھی کوئی نمائندہ آپ کے ماتحت نہیں۔",
     "noLines": "کوئی کوریج لائن فعال نہیں۔ ایڈمن اسے ٹارگٹ لائنز کے صفحے سے شامل کرتا ہے۔",
-    "month": "{month} کی کوریج"
+    "month": "{month} کی کوریج",
+    "board": {
+      "title": "آج",
+      "summary": "{total} میں سے {closed} نے آج کلوز کیا",
+      "dayOff": "آج فروخت کا دن نہیں۔",
+      "closed": "آج کلوز کیا",
+      "notClosed": "ابھی کلوز نہیں کیا",
+      "lastClose": "آخری کلوز: {date}",
+      "neverClosed": "ابھی کوئی کلوز نہیں",
+      "todayAmount": "آج {amount} {unit}",
+      "todayNone": "آج: ابھی کچھ نہیں",
+      "need": "آج کا مطلوب {amount} {unit}",
+      "month": "مہینہ {target} {unit} میں سے {achieved} ({pct}%)",
+      "monthNoTarget": "مہینہ {achieved} {unit}، کوئی ٹارگٹ نہیں",
+      "expected": "آج تک متوقع {amount}",
+      "noMoney": "{n, plural, one {# دن} other {# دن}} صرف فروخت کے ساتھ کلوز ہوئے (رقم درج نہیں)",
+      "repLabel": "{name}: آج کی صورتحال",
+      "coverageTitle": "کوریج"
+    }
   },
   "notifications": {
     "title": "اطلاعات",

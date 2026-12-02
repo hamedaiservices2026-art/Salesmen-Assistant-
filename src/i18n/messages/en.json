@@ -1544,7 +1544,25 @@
     "subtitle": "{count, plural, one {# rep} other {# reps}}",
     "empty": "No reps are assigned to you right now.",
     "noLines": "No coverage line is active. The admin adds one on the target lines page.",
-    "month": "Coverage for {month}"
+    "month": "Coverage for {month}",
+    "board": {
+      "title": "Today",
+      "summary": "{closed} of {total} closed today",
+      "dayOff": "Today is not a selling day.",
+      "closed": "Closed today",
+      "notClosed": "Not closed yet",
+      "lastClose": "Last close: {date}",
+      "neverClosed": "No close yet",
+      "todayAmount": "Today {amount} {unit}",
+      "todayNone": "Today: nothing yet",
+      "need": "needed today {amount} {unit}",
+      "month": "Month {achieved} of {target} {unit} ({pct}%)",
+      "monthNoTarget": "Month {achieved} {unit}, no target",
+      "expected": "expected by today {amount}",
+      "noMoney": "{n, plural, one {# day} other {# days}} closed with sales only (money not entered)",
+      "repLabel": "{name}: today's standing",
+      "coverageTitle": "Coverage"
+    }
   },
   "notifications": {
     "title": "Notifications",

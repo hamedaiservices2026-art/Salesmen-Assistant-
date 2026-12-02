@@ -1544,7 +1544,25 @@
     "subtitle": "{count, plural, =0 {مفيش مناديب} one {مندوب واحد} two {مندوبين} few {# مناديب} other {# مندوب}}",
     "empty": "مفيش مناديب تحت إدارتك دلوقتي.",
     "noLines": "مفيش خط تغطية متفعّل. الأدمن بيضيفه من صفحة خطوط التارجت.",
-    "month": "تغطية {month}"
+    "month": "تغطية {month}",
+    "board": {
+      "title": "النهارده",
+      "summary": "{closed} من {total} قفلوا النهارده",
+      "dayOff": "النهارده مش يوم بيع.",
+      "closed": "قفل النهارده",
+      "notClosed": "لسه ما قفلش",
+      "lastClose": "آخر قفلة: {date}",
+      "neverClosed": "مفيش قفلة لسه",
+      "todayAmount": "النهارده {amount} {unit}",
+      "todayNone": "النهارده: لسه مفيش",
+      "need": "المطلوب النهارده {amount} {unit}",
+      "month": "الشهر {achieved} من {target} {unit} ({pct}%)",
+      "monthNoTarget": "الشهر {achieved} {unit}، مفيش تارجت",
+      "expected": "المتوقع لحد النهارده {amount}",
+      "noMoney": "{n, plural, one {يوم واحد اتقفل} two {يومين اتقفلوا} few {# أيام اتقفلت} other {# يوم اتقفلوا}} بالمبيعات بس (الفلوس ما اتدخلتش)",
+      "repLabel": "{name}: وضعه النهارده",
+      "coverageTitle": "التغطية"
+    }
   },
   "notifications": {
     "title": "الإشعارات",
