@@ -55,6 +55,10 @@ export function isGroupCode(code: string): boolean {
 export const GROUP_NAMES: Record<string, { ar: string; en: string; ur: string }> = {
   beverage: { ar: "مشروبات", en: "Beverages", ur: "مشروبات" },
   food: { ar: "أغذية", en: "Food", ur: "اشیائے خوردونوش" },
+  // The categories of an HHC "SALES SUMMARY" printout (the demo company's).
+  csd: { ar: "مشروبات غازية", en: "CSD", ur: "کاربونیٹڈ مشروبات" },
+  lrb: { ar: "مشروبات أخرى", en: "LRB - Other", ur: "دیگر مشروبات" },
+  water: { ar: "مياه", en: "Water", ur: "پانی" },
 };
 
 /** Words a rep may say or a report may print for a known group (normalised later by the reader). */

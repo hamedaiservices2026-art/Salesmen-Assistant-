@@ -3,7 +3,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { westernDigits } from "@/domain/digits";
-import type { ReportWarning, DraftReport } from "@/domain/ai/report-rows";
+import { milliText, type ReportWarning, type DraftReport } from "@/domain/ai/report-rows";
 
 /** `packs`: the line takes Pack rows (it is sold in packs, or counted in money). */
 export type RowLineOption = { code: string; label: string; packs: boolean };
@@ -50,6 +50,12 @@ export function ReportRows({
         return t("warn.conflict", { count: w.count });
       case "remainder":
         return t("warn.remainder", { line: lineLabel(w.code), packs: w.packs, ppc: w.packsPerCase });
+      case "category_total":
+        return t("warn.categoryTotal", { category: westernDigits(w.category), rows: milliText(w.rows), footer: milliText(w.footer) });
+      case "grand_total":
+        return t("warn.grandTotal", { rows: milliText(w.rows), footer: milliText(w.footer) });
+      case "rounded":
+        return t("warn.rounded", { count: w.count });
     }
   };
 
@@ -73,13 +79,18 @@ export function ReportRows({
           {order.map(({ r, i }) => (
             <li key={i} className="flex flex-col gap-1.5 border-t border-line-soft py-2.5">
               <p className="m-0 text-[13.5px] text-ink">
+                {r.category && r.category !== "" && !r.name.includes(r.category) && (
+                  <>
+                    <bdi dir="auto">{westernDigits(r.category)}</bdi> ·{" "}
+                  </>
+                )}
                 <bdi dir="auto">{westernDigits(r.name)}</bdi>
               </p>
               <p className="m-0 text-[13px] font-semibold text-ink-2">
-                {t(r.unit === "pack" ? "qtyPack" : "qtyCarton", { qty: r.qty })}
+                {r.milli !== undefined ? t("qtyCases", { qty: milliText(r.milli) }) : t(r.unit === "pack" ? "qtyPack" : "qtyCarton", { qty: r.qty })}
                 {r.value !== null && <> · {t("value", { value: money(r.value) })}</>}
                 {(r.seen ?? 1) > 1 && <> · {t("seenTwice")}</>}
-                {(r.conflict?.length ?? 0) > 0 && <span className="text-alert"> · {t("conflict", { other: r.conflict!.join(", ") })}</span>}
+                {(r.conflict?.length ?? 0) > 0 && <span className="text-alert"> · {t("conflict", { other: r.conflict!.map((q) => (r.milli !== undefined ? milliText(q) : String(q))).join(", ") })}</span>}
               </p>
               <label className="flex flex-col gap-1">
                 <span className={`text-[13px] font-medium ${r.lineCode === null && !r.skipped ? "text-alert" : "text-ink-2"}`}>

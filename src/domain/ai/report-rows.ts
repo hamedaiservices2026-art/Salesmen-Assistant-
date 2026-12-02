@@ -7,6 +7,15 @@
 // when exactly one active sales line has that size, or (no size at all) to the one line of group
 // food; anything else is "unmatched" and shown to the rep. Values stay integers: quantities in
 // units, money in halalas, cases from packs via each line's packs per case.
+//
+// A second layout is the HHC "SALES SUMMARY" printout: rows of (product category, package code,
+// sales converted to standard cases), a TOTAL per category and a grand total. Its figures are
+// already converted and often fractional (`42.6667`): they are kept exactly, in thousandths of a
+// case (`milli`), summed per line, and only the line's figure is rounded half up to whole cases
+// (the close stores whole cases); the rep sees every exact figure and a warning when one was
+// rounded. Its rows go to a line by an admin pattern on the package code (`CSD_CAN240`), else by
+// the package size within the category's group; never by the food fallback. TOTAL rows and the
+// grand total are only cross-checks.
 import { z } from "zod";
 import { casesFromPacks, type LineKind } from "@/domain/lines";
 import { maxAmountFor, parseAmount, type Unit } from "@/domain/money";
@@ -32,6 +41,10 @@ export type ReportRow = {
   confidence: number;
   /** The unit was not printed or not readable; carton was assumed and the row is low. */
   unitGuessed?: boolean;
+  /** Sales Summary rows: the printed product category (`CSD`, `LRB - Other`). */
+  category?: string;
+  /** Sales Summary rows: the converted cases exactly, in thousandths (`42.6667` → 42667); `qty` is it rounded half up. */
+  milli?: number;
 };
 
 export type RowMatch = "pattern" | "size" | "group" | "rep";
@@ -49,8 +62,13 @@ export type MatchedRow = ReportRow & {
   packIssue?: boolean;
 };
 
-/** The footer totals: quantity in hundredths of a unit (`108.00` → 10800), value in halalas. */
-export type ReportFooter = { totalQty: number | null; totalValue: number | null };
+/** A Sales Summary TOTAL row: the category and its printed total in thousandths of a case. */
+export type CategoryTotal = { category: string; milli: number };
+/**
+ * The footer totals: quantity in hundredths of a unit (`108.00` → 10800), value in halalas; for a
+ * Sales Summary, the TOTAL row of each category and the grand total, in thousandths of a case.
+ */
+export type ReportFooter = { totalQty: number | null; totalValue: number | null; categoryTotals?: CategoryTotal[]; grandTotal?: number | null };
 
 /** What a draft carries about the rows (stored with the draft in the browser). */
 export type DraftReport = { rows: MatchedRow[]; footer: ReportFooter; photos: number };
@@ -68,11 +86,30 @@ const RowSchema = z
   })
   .passthrough();
 
+const figure = z.union([z.string().max(30), z.number()]).nullable().optional();
+const SummaryRowSchema = z
+  .object({
+    category: z.string().max(80).nullable().optional(),
+    package: z.string().max(200),
+    cases: z.union([z.string().max(30), z.number()]),
+    confidence: z.number().optional(),
+  })
+  .passthrough();
+/** The Sales Summary part of a photo reply: rows, the TOTAL rows and the grand total. */
+const SummarySchema = z
+  .object({
+    rows: z.array(SummaryRowSchema).max(MAX_ROWS_PER_PHOTO).optional(),
+    totals: z.array(z.object({ category: z.string().max(80), cases: figure }).passthrough()).max(20).optional(),
+    grandTotal: figure,
+  })
+  .passthrough();
+
 /** The part of a photo reply about rows; the rest (reportDate, fields) is `ExtractionSchema`'s. */
 export const PhotoRowsSchema = z
   .object({
     problem: z.string().max(40).nullable().optional(),
     rows: z.array(RowSchema).max(MAX_ROWS_PER_PHOTO).optional(),
+    summary: SummarySchema.nullable().optional(),
     footer: z
       .object({ totalQty: z.union([z.string().max(30), z.number()]).nullable().optional(), totalValue: z.union([z.string().max(30), z.number()]).nullable().optional() })
       .passthrough()
@@ -109,6 +146,36 @@ export function readHundredths(raw: string | number | null | undefined): number 
   return Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
 }
 
+/**
+ * Converted cases as printed (`42.6667`, `8`, `693.05`, `٤٢٫٦٦٦٧`) in thousandths of a case, rounded
+ * half up at the fourth decimal; null for a sign, a thousands separator or anything else.
+ */
+export function readMilli(raw: string | number | null | undefined): number | null {
+  if (raw === null || raw === undefined) return null;
+  const text = westernDigits(String(raw)).trim().replace(/٫/g, ".");
+  const m = /^(\d{1,8})(?:\.(\d{1,6}))?$/.exec(text);
+  if (!m) return null;
+  const frac = (m[2] ?? "").padEnd(6, "0");
+  const milli = Number(m[1]) * 1000 + Number(frac.slice(0, 3)) + (Number(frac[3]) >= 5 ? 1 : 0);
+  return milli <= maxAmountFor("cases") * 1000 ? milli : null;
+}
+
+/** Thousandths of a case as text: `42667` → `42.667`, `8000` → `8`, `7250` → `7.25`. */
+export function milliText(milli: number): string {
+  const whole = Math.floor(milli / 1000);
+  const frac = String(milli % 1000).padStart(3, "0").replace(/0+$/, "");
+  return frac === "" ? String(whole) : `${whole}.${frac}`;
+}
+
+/** Whole cases from thousandths, rounded half up. */
+export function casesOfMilli(milli: number): number {
+  return Math.floor((milli + 500) / 1000);
+}
+
+const cleanText = (raw: string, max: number) => Array.from(raw.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim()).slice(0, max).join("");
+/** A TOTAL row's marker in the category or package column. */
+const isTotalWord = (text: string) => /^(total|totals|grandtotal|الاجمالي|اجمالي|المجموع)$/.test(itemKey(text));
+
 function readUnit(raw: string | null | undefined): RowUnit | null {
   const u = normaliseArabic(String(raw ?? ""));
   if (/^(carton|cartons|ctn|case|cases|كرتون|كرتونه|كراتين)$/.test(u)) return "carton";
@@ -127,7 +194,7 @@ export function readPhotoRows(raw: unknown): { rows: ReportRow[]; footer: Report
   const rows: ReportRow[] = [];
   let dropped = 0;
   for (const r of parsed.data.rows ?? []) {
-    const name = Array.from(r.name.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim()).slice(0, NAME_MAX).join("");
+    const name = cleanText(r.name, NAME_MAX);
     const qty = readQty(r.qty);
     if (name === "" || qty === null) {
       dropped += 1;
@@ -145,7 +212,39 @@ export function readPhotoRows(raw: unknown): { rows: ReportRow[]; footer: Report
     });
   }
   const problem = (PHOTO_PROBLEMS as readonly string[]).includes(parsed.data.problem ?? "") ? (parsed.data.problem as PhotoProblem) : null;
-  const footer = { totalQty: readHundredths(parsed.data.footer?.totalQty ?? null), totalValue: readMoney(parsed.data.footer?.totalValue ?? null) };
+  const footer: ReportFooter = { totalQty: readHundredths(parsed.data.footer?.totalQty ?? null), totalValue: readMoney(parsed.data.footer?.totalValue ?? null) };
+  const summary = parsed.data.summary;
+  if (summary) {
+    const categoryTotals: CategoryTotal[] = [];
+    const addTotal = (category: string, raw: string | number | null | undefined) => {
+      const milli = readMilli(raw);
+      const name = cleanText(category, 60);
+      if (milli !== null && name !== "" && !categoryTotals.some((t) => itemKey(t.category) === itemKey(name))) categoryTotals.push({ category: name, milli });
+    };
+    for (const r of summary.rows ?? []) {
+      const category = cleanText(r.category ?? "", 60);
+      const name = cleanText(r.package, NAME_MAX);
+      // A TOTAL row put among the rows is a cross-check, never a sale.
+      if (isTotalWord(category)) {
+        addTotal(name, r.cases);
+        continue;
+      }
+      if (isTotalWord(name)) {
+        addTotal(category, r.cases);
+        continue;
+      }
+      const milli = readMilli(r.cases);
+      if (name === "" || milli === null) {
+        dropped += 1;
+        continue;
+      }
+      rows.push({ name, qty: casesOfMilli(milli), unit: "carton", value: null, confidence: clamp01(r.confidence), ...(category !== "" ? { category } : {}), milli });
+    }
+    for (const t of summary.totals ?? []) addTotal(t.category, t.cases ?? null);
+    if (categoryTotals.length > 0) footer.categoryTotals = categoryTotals;
+    const grand = readMilli(summary.grandTotal ?? null);
+    if (grand !== null) footer.grandTotal = grand;
+  }
   return { rows, footer, problem, dropped };
 }
 
@@ -199,7 +298,57 @@ export function rowFitsLine(row: Pick<ReportRow, "unit">, line: MatchLine): bool
   return row.unit !== "pack" || line.unit === "value" || packsOf(line) !== null;
 }
 
+/** The package size a Sales Summary package code gives in ml (`CSD_CAN240` → 240, `Water_PET1500` → 1500), or null. */
+export function sizeOfPackage(name: string): number | null {
+  const m = /[a-z](\d{3,4})$/.exec(itemKey(name));
+  if (!m) return null;
+  const ml = Number(m[1]);
+  return ml >= 100 && ml <= 5000 ? ml : null;
+}
+
+/** `pk` occurs in `key` and is not followed there by another digit (`csdpet200` is not in `csdpet2000`). */
+function containsCode(key: string, pk: string): boolean {
+  for (let at = key.indexOf(pk); at >= 0; at = key.indexOf(pk, at + 1)) {
+    if (!/\d/.test(key[at + pk.length] ?? "")) return true;
+  }
+  return false;
+}
+
+/**
+ * A Sales Summary row: (1) the longest admin pattern found in its package code (or in category and
+ * code together), not followed by another digit; a tie between lines matches nothing; (2) its
+ * package size, among the active sales lines in cases of the group its category names (`LRB - Other`
+ * → group `lrb`), or of all lines when the category names no group, when exactly one has it. Else
+ * unmatched: never the food fallback, never a guess.
+ */
+function findSummaryLine(row: ReportRow, lines: readonly MatchLine[], patterns: readonly RowPattern[]): { lineCode: string | null; matchedBy: RowMatch | null } {
+  const keys = [itemKey(row.name), itemKey(`${row.category ?? ""} ${row.name}`)];
+  const known = new Set(lines.map((l) => l.code));
+  let best: { len: number; codes: Set<string> } | null = null;
+  for (const p of patterns) {
+    if (!known.has(p.lineCode)) continue;
+    const pk = itemKey(p.pattern);
+    if (pk.length < 2 || !keys.some((k) => containsCode(k, pk))) continue;
+    if (!best || pk.length > best.len) best = { len: pk.length, codes: new Set([p.lineCode]) };
+    else if (pk.length === best.len) best.codes.add(p.lineCode);
+  }
+  if (best) return best.codes.size === 1 ? { lineCode: [...best.codes][0]!, matchedBy: "pattern" } : { lineCode: null, matchedBy: null };
+
+  const size = sizeOfPackage(row.name);
+  if (size === null) return { lineCode: null, matchedBy: null };
+  const sales = lines.filter((l) => l.kind === "sales" && l.unit === "cases");
+  const cat = itemKey(row.category ?? "");
+  const groups = [...new Set(sales.map((l) => l.groupCode).filter((g): g is string => !!g))].filter((g) => {
+    const gk = itemKey(g);
+    return cat !== "" && gk !== "" && (cat.startsWith(gk) || gk.startsWith(cat));
+  });
+  const pool = groups.length === 1 ? sales.filter((l) => l.groupCode === groups[0]) : groups.length === 0 ? sales : [];
+  const sized = pool.filter((l) => l.sizeMl === size);
+  return sized.length === 1 ? { lineCode: sized[0]!.code, matchedBy: "size" } : { lineCode: null, matchedBy: null };
+}
+
 function findLine(row: ReportRow, lines: readonly MatchLine[], patterns: readonly RowPattern[]): { lineCode: string | null; matchedBy: RowMatch | null } {
+  if (row.milli !== undefined) return findSummaryLine(row, lines, patterns);
   const key = itemKey(row.name);
   const known = new Set(lines.map((l) => l.code));
   let best: { len: number; codes: Set<string> } | null = null;
@@ -240,7 +389,8 @@ export function mergeRows(photos: readonly (readonly MatchedRow[])[]): MatchedRo
   const byKey = new Map<string, number>();
   for (const rows of photos) {
     for (const r of rows) {
-      const key = `${itemKey(r.name)}|${r.unit}`;
+      // A Sales Summary row is (category, package); the same package printed again is the same row.
+      const key = `${itemKey(r.category ?? "")}|${itemKey(r.name)}|${r.unit}`;
       const at = byKey.get(key);
       if (at === undefined) {
         byKey.set(key, out.length);
@@ -249,14 +399,17 @@ export function mergeRows(photos: readonly (readonly MatchedRow[])[]): MatchedRo
       }
       const kept = out[at]!;
       const seen = (kept.seen ?? 1) + 1;
-      if (kept.qty === r.qty) {
+      const same = kept.milli !== undefined || r.milli !== undefined ? kept.milli === r.milli : kept.qty === r.qty;
+      if (same) {
         const value = kept.value ?? r.value;
         out[at] = { ...(r.confidence > kept.confidence ? { ...kept, ...r, lineCode: kept.lineCode, matchedBy: kept.matchedBy } : kept), value, seen };
         continue;
       }
       const winner = r.confidence > kept.confidence ? { ...r, lineCode: kept.lineCode, matchedBy: kept.matchedBy } : kept;
       const loser = winner === kept ? r : kept;
-      const conflict = [...new Set([...(kept.conflict ?? []), ...(r.conflict ?? []), loser.qty])].filter((q) => q !== winner.qty);
+      // A Sales Summary conflict is kept in thousandths, like the row's own `milli`.
+      const size = (x: MatchedRow) => x.milli ?? x.qty;
+      const conflict = [...new Set([...(kept.conflict ?? []), ...(r.conflict ?? []), size(loser)])].filter((q) => q !== size(winner));
       out[at] = { ...winner, seen, conflict, confidence: Math.min(winner.confidence, 0.5) };
     }
   }
@@ -278,6 +431,8 @@ export type LineFromRows = {
   amount: number;
   /** Cases: the packs that do not make a whole case (shown to the rep). */
   remainderPacks: number;
+  /** Sales Summary rows: their exact converted cases in thousandths (added to `amount` rounded half up). */
+  milli: number;
   confidence: number;
   low: boolean;
   rows: number;
@@ -294,13 +449,15 @@ export function lineFigures(rows: readonly MatchedRow[], lines: readonly MatchLi
     const ppc = packsOf(line);
     // A Pack row on a line not sold in packs is never converted (the matcher leaves it unmatched).
     if (line.unit !== "value" && r.unit === "pack" && ppc === null) continue;
-    const f = out.get(line.code) ?? { code: line.code, unit: line.unit, packs: 0, cartons: 0, packRows: 0, packsPerCase: ppc, amount: 0, remainderPacks: 0, confidence: 1, low: false, rows: 0 };
+    const f = out.get(line.code) ?? { code: line.code, unit: line.unit, packs: 0, cartons: 0, packRows: 0, packsPerCase: ppc, amount: 0, remainderPacks: 0, milli: 0, confidence: 1, low: false, rows: 0 };
     f.rows += 1;
     f.confidence = Math.min(f.confidence, r.confidence);
     if (r.confidence < LOW_CONFIDENCE || (r.conflict?.length ?? 0) > 0 || r.unitGuessed || r.matchedBy === "rep") f.low = true;
     if (line.unit === "value") {
       if (r.value === null) f.low = true;
       else f.amount += r.value;
+    } else if (r.milli !== undefined) {
+      f.milli += r.milli;
     } else if (r.unit === "pack") {
       f.packs += r.qty;
       f.packRows += r.qty;
@@ -312,12 +469,14 @@ export function lineFigures(rows: readonly MatchedRow[], lines: readonly MatchLi
   }
   for (const f of out.values()) {
     if (f.unit === "value") continue;
+    // Converted cases are summed exactly first, then rounded once per line (never per row).
+    const converted = casesOfMilli(f.milli);
     if (f.packsPerCase === null) {
-      f.amount = f.cartons;
+      f.amount = f.cartons + converted;
       continue;
     }
     const c = casesFromPacks(f.packs, f.packsPerCase);
-    f.amount = c.rounded;
+    f.amount = c.rounded + converted;
     f.remainderPacks = c.remainderPacks;
     if (c.remainderPacks > 0) f.low = true;
   }
@@ -329,7 +488,16 @@ export function rowFields(figures: readonly LineFromRows[]): Partial<Record<Draf
   const fields: Partial<Record<DraftKey, DraftField>> = {};
   for (const f of figures) {
     if (!Number.isSafeInteger(f.amount) || f.amount > maxAmountFor(f.unit)) continue;
-    const seenAs = f.unit === "value" ? `${f.rows} rows` : f.packRows > 0 ? `${f.cartons} Carton + ${f.packRows} Pack` : `${f.cartons} Carton`;
+    const seenAs =
+      f.unit === "value"
+        ? `${f.rows} rows`
+        : f.milli > 0 && f.cartons === 0 && f.packs === 0
+          ? f.milli % 1000 === 0
+            ? `${milliText(f.milli)} cases`
+            : `${milliText(f.milli)} cases → ${f.amount}`
+          : f.packRows > 0
+            ? `${f.cartons} Carton + ${f.packRows} Pack`
+            : `${f.cartons} Carton`;
     const confidence = f.low ? Math.min(f.confidence, LOW_CONFIDENCE - 0.01) : f.confidence;
     fields[lineKey(f.code)] = { value: f.amount, confidence, low: f.low || confidence < LOW_CONFIDENCE, seenAs };
   }
@@ -344,7 +512,19 @@ export type ReportWarning =
   | { kind: "value_total"; footer: number; rows: number }
   | { kind: "unmatched"; count: number }
   | { kind: "conflict"; count: number }
-  | { kind: "remainder"; code: string; packs: number; packsPerCase: number };
+  | { kind: "remainder"; code: string; packs: number; packsPerCase: number }
+  /** Sales Summary: a category's TOTAL row (thousandths) differs from its rows read. */
+  | { kind: "category_total"; category: string; footer: number; rows: number }
+  /** Sales Summary: the grand total (thousandths) differs from all the rows read. */
+  | { kind: "grand_total"; footer: number; rows: number }
+  /** Sales Summary: `count` lines hold a fractional total, stored rounded half up to whole cases. */
+  | { kind: "rounded"; count: number };
+
+/**
+ * How far a printed Sales Summary total may be from the sum of its rows, in thousandths: totals
+ * are printed to two decimals and rows to up to four, so a hundredth of a case is not a mismatch.
+ */
+export const SUMMARY_TOLERANCE_MILLI = 10;
 
 /**
  * What the rep should look at (never a block): the footer's total quantity (all units, as the screen
@@ -367,13 +547,38 @@ export function reportWarnings(report: DraftReport, figures: readonly LineFromRo
   const conflicts = rows.filter((r) => (r.conflict?.length ?? 0) > 0).length;
   if (conflicts > 0) out.push({ kind: "conflict", count: conflicts });
   for (const f of figures) if (f.unit !== "value" && f.packsPerCase !== null && f.remainderPacks > 0) out.push({ kind: "remainder", code: f.code, packs: f.remainderPacks, packsPerCase: f.packsPerCase });
+  // Sales Summary cross-checks: every row read (counted or not), against what the printout says.
+  const summaryRows = rows.filter((r) => r.milli !== undefined);
+  if (summaryRows.length > 0) {
+    for (const t of report.footer.categoryTotals ?? []) {
+      const key = itemKey(t.category);
+      const mine = summaryRows.filter((r) => itemKey(r.category ?? "") === key);
+      if (mine.length === 0) continue;
+      const sum = mine.reduce((s, r) => s + (r.milli ?? 0), 0);
+      if (Math.abs(sum - t.milli) > SUMMARY_TOLERANCE_MILLI) out.push({ kind: "category_total", category: t.category, footer: t.milli, rows: sum });
+    }
+    const grand = report.footer.grandTotal;
+    if (typeof grand === "number") {
+      const sum = summaryRows.reduce((s, r) => s + (r.milli ?? 0), 0);
+      if (Math.abs(sum - grand) > SUMMARY_TOLERANCE_MILLI) out.push({ kind: "grand_total", footer: grand, rows: sum });
+    }
+  }
+  const rounded = figures.filter((f) => f.unit !== "value" && f.milli % 1000 !== 0).length;
+  if (rounded > 0) out.push({ kind: "rounded", count: rounded });
   return out;
 }
 
 /** The footer of several photos: the first readable figure of each (the screen shows the same footer on every photo). */
 export function mergeFooters(footers: readonly ReportFooter[]): ReportFooter {
-  return {
+  const out: ReportFooter = {
     totalQty: footers.find((f) => f.totalQty !== null)?.totalQty ?? null,
     totalValue: footers.find((f) => f.totalValue !== null)?.totalValue ?? null,
   };
+  // Sales Summary: each category's TOTAL as first read (a later photo may show it again), the first grand total.
+  const totals: CategoryTotal[] = [];
+  for (const f of footers) for (const t of f.categoryTotals ?? []) if (!totals.some((k) => itemKey(k.category) === itemKey(t.category))) totals.push(t);
+  if (totals.length > 0) out.categoryTotals = totals.slice(0, 20);
+  const grand = footers.find((f) => typeof f.grandTotal === "number")?.grandTotal;
+  if (typeof grand === "number") out.grandTotal = grand;
+  return out;
 }
