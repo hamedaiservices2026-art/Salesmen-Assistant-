@@ -85,7 +85,7 @@ describe("multiplier", () => {
   });
   it("is not met below its threshold and says what is needed", () => {
     const r = row(scheme([tiered("t", "a", 1000), mult("m", 20, ["t"])]), input({ a: [100, 105] }), "m");
-    expect(r).toMatchObject({ amount: 0, reason: "multiplier_not_met", detail: { lineId: "a", pct: 105, needed: 110, gap: 5, factorTenths: 20 } });
+    expect(r).toMatchObject({ amount: 0, reason: "multiplier_not_met", detail: { factorTenths: 20, parts: [{ lineId: "a", pct: 105, minPct: 110, needed: 110, met: false }] } });
   });
   it("lists every leaf of an `all` condition", () => {
     const s = scheme([

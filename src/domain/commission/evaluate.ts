@@ -254,7 +254,8 @@ export function evaluateScheme(scheme: Scheme, input: SchemeInput, opts: EvalOpt
   for (const [id, r] of byId) withExtra.set(id, r.amount);
   for (const m of multipliers) {
     const check = checks.get(m.id)!;
-    const detail = { ...conditionResultDetail(m.condition, check), factorTenths: m.factorTenths };
+    // Always one part per leaf, so the sentence names each threshold (a single leaf too).
+    const detail = { parts: check.parts ?? [check.leaf!], factorTenths: m.factorTenths };
     if (!check.met) {
       byId.set(m.id, { componentId: m.id, label: m.label, amount: 0, reason: "multiplier_not_met", detail });
       continue;

@@ -421,7 +421,11 @@
       "blocked_by_gate": "On hold until {gate} is met",
       "no_target": "No target yet for {line}",
       "part": "{name} {pct}% of {minPct}%",
-      "partCount": "{name} {achieved} of {needed}"
+      "partCount": "{name} {achieved} of {needed}",
+      "multiplier_met": "Condition met · ×{factor} on {base}",
+      "multiplier_not_met": "×{factor} once met · {progress}",
+      "capped": "Maximum {cap} · {lost} above it is not paid",
+      "under_cap": "Maximum {cap} · {base} earned is under it"
     },
     "unnamed": "this item",
     "tooLarge": "One of the numbers is too large to calculate the commission. Ask your admin to check the figures.",
@@ -1033,6 +1037,14 @@
         "gate": {
           "name": "Condition",
           "hint": "Holds parts back unless this condition is met"
+        },
+        "multiplier": {
+          "name": "Multiplied commission",
+          "hint": "Multiplies chosen parts by 2 (or 1.5…) when a condition is met, like 110%"
+        },
+        "cap": {
+          "name": "Maximum",
+          "hint": "The most the whole plan, or some parts, can pay"
         }
       },
       "card": {
@@ -1095,7 +1107,22 @@
         },
         "linesGroup": "Lines",
         "categoriesGroup": "Categories (the sum of their lines)",
-        "categoryOption": "{name} (all sizes)"
+        "categoryOption": "{name} (all sizes)",
+        "multiplier": {
+          "factor": "Multiply by",
+          "factorHint": "2 doubles, 1.5 adds half. At most one decimal.",
+          "appliesTo": "Parts to multiply",
+          "none": "Add other parts first, then choose from them."
+        },
+        "cap": {
+          "amount": "Maximum ({currency})",
+          "scope": "Applies to",
+          "scheme": "The whole plan",
+          "parts": "Only these parts",
+          "appliesTo": "Parts under this maximum",
+          "hint": "What is above the maximum is shown to the rep as not paid.",
+          "none": "Add other parts first, then choose from them."
+        }
       },
       "fieldErrors": {
         "required": "Required",
@@ -1159,9 +1186,46 @@
         "invalid_period": "This month is not valid",
         "stale": "Someone else changed this month's commission. Reload to see the latest, then make your change again",
         "not_found": "This rep was not found",
-        "no_draft": "There is no saved draft to publish"
+        "no_draft": "There is no saved draft to publish",
+        "bad_factor": "Write a factor above 1 and up to 10, with at most one decimal (like 2 or 1.5)",
+        "cap_overlap": "A part can be under only one maximum, and the plan can have only one overall maximum"
       },
-      "carried": "This month has no published commission scheme, so the {from} scheme is in force until you publish one for {month}. The editor starts from it."
+      "carried": "This month has no published commission scheme, so the {from} scheme is in force until you publish one for {month}. The editor starts from it.",
+      "describe": {
+        "title": "The plan in plain words",
+        "empty": "There are no parts yet.",
+        "tierFixed": "{name}: if {line} reaches {pct}% of target, the rep gets {amount} {currency}",
+        "tierPct": "{name}: if {line} reaches {pct}% of target, the rep gets {rate}% of sales",
+        "perCase": "{name}: {amount} {currency} for every unit of {line}",
+        "perCaseAbove": "{name}: {amount} {currency} for every unit of {line} once it passes {pct}%",
+        "pctValue": "{name}: {rate}% of {line} sales",
+        "pctValueAbove": "{name}: {rate}% of {line} sales once it passes {pct}%",
+        "bonus": "{name}: {amount} {currency} if {conditions}",
+        "gate": "{name}: {targets} are paid only if {conditions}",
+        "multiplier": "{name}: if {conditions}, {targets} are multiplied by {factor}",
+        "capScheme": "{name}: the whole plan pays at most {amount} {currency}",
+        "capParts": "{name}: {targets} pay at most {amount} {currency} together",
+        "leafLine": "{line} reaches {pct}%",
+        "leafFocus": "{item} reaches {min}",
+        "and": " and ",
+        "list": ", ",
+        "unnamed": "(not chosen)",
+        "order": "Order: conditions first, then multipliers, then maximums."
+      },
+      "test": {
+        "title": "Test with numbers",
+        "hint": "Type a target and an achieved figure for each line and see the commission. Nothing is saved.",
+        "line": "Line",
+        "target": "Target",
+        "achieved": "Achieved",
+        "at100": "All at 100%",
+        "at110": "All at 110%",
+        "total": "Total",
+        "incomplete": "Fill in the plan's missing fields first.",
+        "invalid": "Some numbers cannot be read.",
+        "tooLarge": "The figure is too large to compute exactly.",
+        "empty": "The plan names no lines yet."
+      }
     },
     "coverage": {
       "title": "Coverage",
@@ -1713,7 +1777,11 @@
       "blocked_by_gate": "On hold: {gate} was not met",
       "no_target": "No target for {line}",
       "part": "{name} {pct}% of {minPct}%",
-      "partCount": "{name} {achieved} of {needed}"
+      "partCount": "{name} {achieved} of {needed}",
+      "multiplier_met": "Condition met · ×{factor} on {base}",
+      "multiplier_not_met": "×{factor} once met · {progress}",
+      "capped": "Maximum {cap} · {lost} above it is not paid",
+      "under_cap": "Maximum {cap} · {base} earned is under it"
     },
     "adminSub": "Pick a rep and a month to review the sales and the commission.",
     "adminEmpty": "No reps in the company yet.",
