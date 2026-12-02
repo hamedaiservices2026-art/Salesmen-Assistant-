@@ -34,8 +34,8 @@ export type CreateCompanyResult =
   | { ok: false; errors: Record<string, string> };
 
 /** Selling days and week start of a new company: Saturday to Thursday, the week starting on Saturday. */
-const DEFAULT_SELLING_WEEKDAYS = [6, 0, 1, 2, 3, 4];
-const WEEK_STARTS_ON = 6;
+export const DEFAULT_SELLING_WEEKDAYS = [6, 0, 1, 2, 3, 4];
+export const WEEK_STARTS_ON = 6;
 
 /** The platform owner's list of customer companies (never his own `platform` company), newest last. */
 export async function listCompanies(ctx: Ctx): Promise<CompanyRow[]> {
