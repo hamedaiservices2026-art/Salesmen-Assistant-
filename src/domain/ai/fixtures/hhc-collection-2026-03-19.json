@@ -1,0 +1,17 @@
+{
+  "note": "What a correct reading of the owner's HHC 'COLLECTION REPORT' printout of 2026-03-19 returns (typed from the owner's photo; the photo, the rep's name and the POS account and serial are not in the repository). The header's Credit Limit (0) and Balance (955199.12) are not collections and are not returned. CASH 34088.53 + POS 6275.14 = Total 40363.67.",
+  "photo": {
+    "reportDate": "2026-03-19",
+    "screen": "collection",
+    "problem": null,
+    "fields": [],
+    "rows": [],
+    "collection": {
+      "lines": [
+        { "type": "CASH (SAR)", "amount": "34088.53", "confidence": 0.96 },
+        { "type": "POS (SAR)", "amount": "6275.14", "confidence": 0.96 }
+      ],
+      "total": "40363.67"
+    }
+  }
+}

@@ -85,6 +85,13 @@ export async function buildStatementWorkbook(st: Statement, opts: { currency: Cu
       ["moneyCash", m.cashSales],
       ["moneyCredit", m.creditSales],
       ["moneyCollections", m.collections],
+      ...(m.collectedCash + m.collectedPos + m.collectedTransfer > 0
+        ? ([
+            ["moneyCollectedCash", m.collectedCash],
+            ["moneyCollectedPos", m.collectedPos],
+            ["moneyCollectedTransfer", m.collectedTransfer],
+          ] as [string, number][])
+        : []),
       ["moneyExpenses", m.expenses],
       ["moneyHandOver", m.cashToHandOver],
     ];

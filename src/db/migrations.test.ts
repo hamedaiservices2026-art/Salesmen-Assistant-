@@ -261,3 +261,15 @@ describe("migration 0024 web push", () => {
     expect(prefs.rows).toEqual([{ close_reminder: true, team_alert: true, morning_brief: true }]);
   });
 });
+
+describe("migration 0025 collections by type", () => {
+  it("adds cash, POS and transfer at 0 to existing closes and keeps their collections figure", async () => {
+    const db = await createTestDbAt("0024_web_push");
+    await db.execute(sql`insert into companies (id, name, selling_weekdays) values ('c1', 'Co', '{6,0,1,2,3,4}')`);
+    await db.execute(sql`insert into users (id, company_id, role, name, login) values ('u1', 'c1', 'rep', 'Rep', 'rep1')`);
+    await db.execute(sql`insert into daily_closes (id, company_id, user_id, date, status, collections) values ('d1', 'c1', 'u1', '2026-11-12', 'confirmed', 1900000)`);
+    await migrateRest(db);
+    const rows = (await db.execute(sql`select collections, collected_cash, collected_pos, collected_transfer from daily_closes`)) as unknown as { rows: unknown[] };
+    expect(rows.rows.map((r) => Object.fromEntries(Object.entries(r as object).map(([k, v]) => [k, Number(v)])))).toEqual([{ collections: 1900000, collected_cash: 0, collected_pos: 0, collected_transfer: 0 }]);
+  }, 30_000);
+});

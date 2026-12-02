@@ -176,6 +176,13 @@
       "when": 1796232393292,
       "tag": "0024_web_push",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796235011400,
+      "tag": "0025_collection_types",
+      "breakpoints": true
     }
   ]
 }

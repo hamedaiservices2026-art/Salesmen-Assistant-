@@ -5,7 +5,11 @@ import type { Unit } from "@/domain/money";
 import type { DraftReport } from "./report-rows";
 import type { GroupCheck } from "./sized-speech";
 
-export const MONEY_KEYS = ["cashSales", "creditSales", "collections", "expenses"] as const;
+/** Money fields; `collectedCash`, `collectedPos`, `collectedTransfer` are the optional split of collections by type (migration 0025). */
+export const MONEY_KEYS = ["cashSales", "creditSales", "collections", "collectedCash", "collectedPos", "collectedTransfer", "expenses"] as const;
+/** The collected-by-type keys, in screen order. */
+export const COLLECTED_KEYS = ["collectedCash", "collectedPos", "collectedTransfer"] as const;
+export type CollectedKey = (typeof COLLECTED_KEYS)[number];
 export const STOCK_KEYS = ["loaded", "sold", "returned"] as const;
 export type MoneyKey = (typeof MONEY_KEYS)[number];
 export type StockKey = (typeof STOCK_KEYS)[number];
@@ -29,6 +33,8 @@ export type CloseDraft = {
   report?: DraftReport;
   /** A voice note's category total that differs from the sum of its sizes (the sizes are kept; the rep checks). */
   groupChecks?: GroupCheck[];
+  /** A collection report's printed Total (halalas) against the sum of the types read; a cross-check only, never stored. */
+  collectionCheck?: { stated: number; parts: number };
 };
 
 export const LOW_CONFIDENCE = 0.8;

@@ -165,7 +165,7 @@ describe("DEFAULT_ALIASES", () => {
     for (const labels of Object.values(DEFAULT_ALIASES)) for (const l of labels) expect(cleanAlias(l)).toBe(l);
   });
   it("covers the money and stock keys", () => {
-    expect(Object.keys(DEFAULT_ALIASES).sort()).toEqual(["cashSales", "collections", "creditSales", "expenses", "loaded", "returned", "sold"]);
+    expect(Object.keys(DEFAULT_ALIASES).sort()).toEqual(["cashSales", "collectedCash", "collectedPos", "collectedTransfer", "collections", "creditSales", "expenses", "loaded", "returned", "sold"]);
   });
 });
 

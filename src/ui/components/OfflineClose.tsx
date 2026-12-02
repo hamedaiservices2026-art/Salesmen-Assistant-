@@ -58,7 +58,11 @@ export function OfflineClose() {
   const sales = template?.lines.filter((l) => !l.collection) ?? [];
   const collections = template?.lines.filter((l) => l.collection) ?? [];
   const money = (name: string) => ({ name, label: tc(name), unitLabel: template?.currencyLabel ?? "", mode: "decimal" as const });
-  const moneyItems = collections.length > 0 ? [money("cashSales"), money("creditSales"), ...collections, money("expenses")] : ["cashSales", "creditSales", "collections", "expenses"].map(money);
+  const collected = ["collectedCash", "collectedPos", "collectedTransfer"].map(money);
+  const moneyItems =
+    collections.length > 0
+      ? [money("cashSales"), money("creditSales"), ...collections, ...collected, money("expenses")]
+      : [money("cashSales"), money("creditSales"), money("collections"), ...collected, money("expenses")];
 
   return (
     <main className="flex flex-1 flex-col gap-3 pb-6">

@@ -300,10 +300,14 @@ export function CloseForm({
   const v = (name: string) => values[name] ?? "";
   const collectionItems = lineItems.filter((it) => it.collection);
   // A collection target line is the collections figure; only without one is it asked separately.
+  // Without a collection line, a blank collections figure is the sum of collected by type (as the server saves it).
+  const splitTyped = ["collectedCash", "collectedPos", "collectedTransfer"].filter((n) => v(n).trim() !== "");
   const collections =
     collectionItems.length > 0
       ? collectionItems.reduce((sum, it) => sum + (it.adminAmount ?? parseAmount(v(it.name), "value") ?? 0), 0)
-      : (parseAmount(v("collections"), "value") ?? 0);
+      : v("collections").trim() === "" && splitTyped.length > 0
+        ? splitTyped.reduce((sum, n) => sum + (parseAmount(v(n), "value") ?? 0), 0)
+        : (parseAmount(v("collections"), "value") ?? 0);
   const salesItems = lineItems.filter((it) => !it.collection);
   const derivedItems = salesItems.filter((it) => it.derived);
   // Sales lines in screen order, a category's lines kept together under its name with a live
@@ -324,10 +328,12 @@ export function CloseForm({
     seg.total = formatAmount(sum, unit);
   }
   // Collection lines sit among the money fields (cash, credit, collected, expenses), not under "sell today".
+  // Collected by type (cash, POS, transfer) follow the collections figure they break down.
+  const collectedItems = ["collectedCash", "collectedPos", "collectedTransfer"].map(money);
   const moneyItems: FormItem[] =
     collectionItems.length > 0
-      ? [money("cashSales"), money("creditSales"), ...collectionItems, money("expenses")]
-      : ["cashSales", "creditSales", "collections", "expenses"].map(money);
+      ? [money("cashSales"), money("creditSales"), ...collectionItems, ...collectedItems, money("expenses")]
+      : [money("cashSales"), money("creditSales"), money("collections"), ...collectedItems, money("expenses")];
   const stockOpen = STOCK.some((n) => (initial[n] ?? "") !== "" || state.errors[n] !== undefined);
 
   // What the rep still has to check, in the order the fields appear on screen.
@@ -457,6 +463,14 @@ export function CloseForm({
             ))}
           </ul>
         )}
+        {review?.draft.collectionCheck && review.draft.collectionCheck.stated !== review.draft.collectionCheck.parts && (
+          <p role="status" className="m-0 flex items-start gap-2 rounded-xl bg-alert-tint px-3.5 py-2.5 text-[13.5px] font-semibold text-alert">
+            <TriangleAlert aria-hidden="true" size={18} strokeWidth={2.2} className="mt-px shrink-0" />
+            <span>
+              {t("collectionCheck", { stated: formatAmount(review.draft.collectionCheck.stated, "value"), parts: formatAmount(review.draft.collectionCheck.parts, "value") })}
+            </span>
+          </p>
+        )}
         {review?.draft.report && (
           <ReportRows
             report={review.draft.report}
@@ -576,6 +590,8 @@ export function CloseForm({
           <ReconciliationPanel
             cashSales={v("cashSales")}
             collections={collections}
+            collectedPos={v("collectedPos")}
+            collectedTransfer={v("collectedTransfer")}
             expenses={v("expenses")}
             loaded={v("loaded")}
             sold={v("sold")}

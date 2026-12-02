@@ -17,6 +17,8 @@ export function ReconciliationPanel({
   stockUnitLabel,
   collectionsNote,
   moneyEntered = true,
+  collectedPos = "",
+  collectedTransfer = "",
 }: {
   cashSales: string;
   collections: number; // minor units, derived by the form
@@ -30,6 +32,9 @@ export function ReconciliationPanel({
   collectionsNote?: string;
   /** False while no money field holds anything (a close with sales only): a neutral note replaces the cash figure. */
   moneyEntered?: boolean;
+  /** Collected by card and by transfer: not cash, so not handed over. */
+  collectedPos?: string;
+  collectedTransfer?: string;
 }) {
   const t = useTranslations("close");
   // An unreadable or empty field counts as 0 here only; the save path rejects it instead.
@@ -42,6 +47,8 @@ export function ReconciliationPanel({
     loaded: count(loaded),
     sold: count(sold),
     returned: count(returned),
+    collectedPos: money(collectedPos),
+    collectedTransfer: money(collectedTransfer),
   };
   const r = reconcile(i);
   const showStock = [loaded, sold, returned].some((v) => v.trim() !== "");

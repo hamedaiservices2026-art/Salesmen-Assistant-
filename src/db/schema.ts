@@ -203,6 +203,14 @@ export const dailyCloses = pgTable(
     creditSales: amount("credit_sales").notNull().default(0),
     collections: amount("collections").notNull().default(0),
     expenses: amount("expenses").notNull().default(0),
+    /**
+     * The day's collected money by type (halalas): cash, card (POS / mada) and bank transfer, as a
+     * collection report prints it. Optional breakdown of `collections`: 0 = not entered (closes
+     * before migration 0025 hold 0 here and keep their `collections` figure).
+     */
+    collectedCash: amount("collected_cash").notNull().default(0),
+    collectedPos: amount("collected_pos").notNull().default(0),
+    collectedTransfer: amount("collected_transfer").notNull().default(0),
     loaded: amount("loaded").notNull().default(0),
     sold: amount("sold").notNull().default(0),
     returned: amount("returned").notNull().default(0),

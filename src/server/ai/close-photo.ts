@@ -1,6 +1,7 @@
 import type { ISODate } from "@/domain/calendar";
 import { AI_REQUESTED_WITH, type CloseDraft, type DraftLine } from "@/domain/ai/draft";
 import { toDraft } from "@/domain/ai/extraction";
+import { readCollection } from "@/domain/ai/collection-report";
 import { lineFigures, matchRows, readPhotoRows, rowFields, type MatchLine, type PhotoProblem } from "@/domain/ai/report-rows";
 import { PHOTO_MAX_BYTES } from "@/domain/files";
 import { isDailyLine } from "@/domain/lines";
@@ -92,6 +93,13 @@ export function photoDraft(
   const draft = toDraft({ reportDate: o.reportDate ?? null, fields: Array.isArray(o.fields) ? o.fields : [] }, { source: "photo", date: ctx.date, lines: ctx.lines });
   const read = readPhotoRows(raw);
   if (draft === null || read === null) return null;
+  // A collection report: its types fill the collected-by-type fields (over any labelled reading);
+  // its Total is kept only as a cross-check.
+  const collection = readCollection(raw);
+  if (collection) {
+    Object.assign(draft.fields, collection.fields);
+    if (collection.check) draft.collectionCheck = collection.check;
+  }
   if (read.rows.length === 0) {
     if (Object.keys(draft.fields).length > 0) return draft;
     if (read.problem) onProblem(read.problem);

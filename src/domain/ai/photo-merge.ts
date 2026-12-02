@@ -41,6 +41,7 @@ export function combinePhotoDrafts(drafts: readonly CloseDraft[], lines: readonl
     problems: drafts.flatMap((d) => d.problems).slice(0, 60),
     reportDate: mismatched?.reportDate ?? drafts.find((d) => d.reportDate !== null)?.reportDate ?? null,
     dateMismatch: mismatched !== undefined,
+    ...(drafts.find((d) => d.collectionCheck) ? { collectionCheck: drafts.find((d) => d.collectionCheck)!.collectionCheck! } : {}),
     ...(withReports.length > 0
       ? {
           report: {

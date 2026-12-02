@@ -238,7 +238,8 @@
       "future": "You cannot record a day that has not come yet",
       "not_selling_day": "That is not a selling day",
       "unknown": "This item is not yours",
-      "outside_window": "This item is not active on that day"
+      "outside_window": "This item is not active on that day",
+      "mismatch": "Cash, POS and transfer collected do not add up to this figure. Fix one, or leave this blank to use their sum."
     },
     "notSellingTitle": "Today is not a selling day",
     "notSellingSub": "There is no close to record today",
@@ -355,9 +356,13 @@
         "value": "The values read add up to {rows} but the screen's total value is {footer}. Check the rows.",
         "unmatched": "{count, plural, one {# row has} other {# rows have}} no line yet. Choose a line or \"Do not count it\" below.",
         "conflict": "{count, plural, one {# item was} other {# items were}} read with two different quantities. Check the figure.",
-        "remainder": "{line}: {packs} packs do not make a whole case ({ppc} packs per case), so it was rounded to the nearest case. Change it if needed."
+        "remainder": "{line}: {packs} packs do not make a whole case ({ppc} packs per case), so it was rounded to the nearest case. Change it if needed.",
+        "categoryTotal": "{category}: the rows read add up to {rows} cases but the printout's TOTAL is {footer}. A row may be missing or misread: check.",
+        "grandTotal": "All rows read add up to {rows} cases but the printout's grand total is {footer}. Check the rows.",
+        "rounded": "{count, plural, one {# line has} other {# lines have}} a fraction of a case. The close keeps whole cases, so each was rounded to the nearest case; the exact figure is shown under the line."
       },
-      "packNoLine": "A Pack row, but the line of this size is not sold in packs. Choose a line sold in packs (250 ml) or \"Do not count it\":"
+      "packNoLine": "A Pack row, but the line of this size is not sold in packs. Choose a line sold in packs (250 ml) or \"Do not count it\":",
+      "qtyCases": "{qty} cases (converted)"
     },
     "groupTotal": "{group} total: {amount} {unit}",
     "photoHint": "You can choose up to 6 photos of the sales screen (the last row of one photo may repeat in the next).",
@@ -379,7 +384,11 @@
       "thumb": "Photo {n}",
       "remove": "Remove photo {n}",
       "analyse": "Analyse all ({n})"
-    }
+    },
+    "collectedCash": "Collected: cash",
+    "collectedPos": "Collected: POS (card)",
+    "collectedTransfer": "Collected: bank transfer",
+    "collectionCheck": "The collection report's Total is {stated} but cash, POS and transfer read add up to {parts}. Check the figures."
   },
   "commission": {
     "title": "Commission",
@@ -660,6 +669,30 @@
         "copy": "Copy link",
         "copied": "Copied",
         "linkLabel": "Admin invite link"
+      },
+      "demo": {
+        "title": "Demo company (Pepsi-style)",
+        "body": "Creates a separate company named \"Demo – Pepsi\" with sample data for a demo: the HHC printout's lines, an admin, a supervisor, four reps, December targets, an EXAMPLE commission scheme and sample days. It never touches any other company. Pressing it again only completes the sample days.",
+        "create": "Create demo company (Pepsi-style)",
+        "again": "Complete the demo's sample days",
+        "working": "Working… this can take up to a minute",
+        "created": "\"Demo – Pepsi\" was created.",
+        "existed": "\"Demo – Pepsi\" already exists; no new links were made.",
+        "days": "Sample days: {done} of {total}.",
+        "more": "Not all sample days were added in time. Press the button again to add the rest.",
+        "linkBody": "Open this link on the phone (or send it). It works for 7 days and will not be shown again.",
+        "linkLabel": "Invite link",
+        "copy": "Copy link",
+        "copied": "Copied",
+        "role": {
+          "admin": "Admin",
+          "supervisor": "Supervisor",
+          "rep": "Rep"
+        },
+        "errors": {
+          "login_taken": "A demo login is already used by another account. Nothing was created.",
+          "setup_failed": "The demo could not be created. Nothing was changed; try again."
+        }
       }
     },
     "users": {
@@ -1729,7 +1762,10 @@
     "colAmount": "Amount",
     "colValue": "Value",
     "colScheme": "Commission plan",
-    "back": "History"
+    "back": "History",
+    "moneyCollectedCash": "of which cash",
+    "moneyCollectedPos": "of which POS (card)",
+    "moneyCollectedTransfer": "of which bank transfer"
   },
   "install": {
     "title": "Put the app on your Home Screen",

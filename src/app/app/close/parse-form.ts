@@ -7,7 +7,7 @@ import type { CloseForm, ReturnReason } from "@/server/repos/closes";
 export type ParseResult =
   /** `draftId`: the hidden receipt id of an AI draft, beside the form (R52); null when absent or not id-shaped. */
   | { ok: true; form: CloseForm; draftId: string | null }
-  | { ok: false; errors: Record<string, "required" | "invalid"> };
+  | { ok: false; errors: Record<string, "required" | "invalid" | "mismatch"> };
 
 const REASONS: readonly string[] = ["expired", "damaged", "other"];
 
@@ -48,7 +48,7 @@ export function parseCloseForm(
   lines: { lineId: string; unit: Unit; kind?: LineKind; optional?: boolean; derived?: boolean }[],
   focus: { id: string; unit: Unit }[],
 ): ParseResult {
-  const errors: Record<string, "required" | "invalid"> = {};
+  const errors: Record<string, "required" | "invalid" | "mismatch"> = {};
 
   const read = (field: string, unit: Unit, required: boolean): number => {
     const raw = text(data, field);
@@ -89,6 +89,22 @@ export function parseCloseForm(
       ? collectionLines.reduce((sum, l) => sum + (lineAmounts[l.lineId] ?? 0), 0)
       : read("collections", "value", false);
   const expenses = read("expenses", "value", false);
+  // Collected by type (cash, POS, transfer): optional, a breakdown of collections. Without a
+  // collection line, a blank collections figure is their sum, and a typed one must equal it.
+  const split = { collectedCash: 0, collectedPos: 0, collectedTransfer: 0 };
+  let anySplit = false;
+  for (const f of ["collectedCash", "collectedPos", "collectedTransfer"] as const) {
+    if (text(data, f) === "") continue;
+    anySplit = true;
+    moneyEntered = true;
+    split[f] = read(f, "value", false);
+  }
+  const splitSum = split.collectedCash + split.collectedPos + split.collectedTransfer;
+  let collected = collections;
+  if (anySplit && collectionLines.length === 0 && errors.collections === undefined) {
+    if (text(data, "collections") === "") collected = splitSum;
+    else if (collections !== splitSum) errors.collections = "mismatch";
+  }
   const loaded = read("loaded", "cases", false);
   const sold = read("sold", "cases", false);
   const returned = read("returned", "cases", false);
@@ -119,7 +135,8 @@ export function parseCloseForm(
       focus: focusAmounts,
       cashSales,
       creditSales,
-      collections,
+      collections: collected,
+      ...(anySplit ? split : {}),
       expenses,
       loaded,
       sold,

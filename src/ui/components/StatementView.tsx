@@ -171,6 +171,13 @@ export async function StatementView({ st, locale, currency }: { st: Statement; l
                   ["moneyCash", st.money.cashSales],
                   ["moneyCredit", st.money.creditSales],
                   ["moneyCollections", st.money.collections],
+                  ...(st.money.collectedCash + st.money.collectedPos + st.money.collectedTransfer > 0
+                    ? ([
+                        ["moneyCollectedCash", st.money.collectedCash],
+                        ["moneyCollectedPos", st.money.collectedPos],
+                        ["moneyCollectedTransfer", st.money.collectedTransfer],
+                      ] as const)
+                    : []),
                   ["moneyExpenses", st.money.expenses],
                   ["moneyHandOver", st.money.cashToHandOver],
                 ] as const
