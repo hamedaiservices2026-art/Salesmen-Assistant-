@@ -212,3 +212,50 @@ async function sendQueue() {
 self.addEventListener("sync", (event) => {
   if (event.tag === SYNC_TAG) event.waitUntil(sendQueue());
 });
+
+// ---- web push (plan 4 C3) ----
+
+/** Only a path inside the app is opened from a notification (never another site). */
+function safeAppPath(url) {
+  return typeof url === "string" && /^\/app(\/|\?|$)/.test(url) && !url.startsWith("//") ? url : "/app";
+}
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = {};
+  }
+  const title = typeof data.title === "string" && data.title ? data.title.slice(0, 120) : "";
+  if (!title) return;
+  const body = typeof data.body === "string" ? data.body.slice(0, 300) : "";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: typeof data.tag === "string" ? data.tag.slice(0, 40) : undefined,
+      data: { url: safeAppPath(data.url) },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = safeAppPath(event.notification.data && event.notification.data.url);
+  event.waitUntil(
+    (async () => {
+      const target = new URL(path, self.location.origin).href;
+      const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const p of pages) {
+        if (new URL(p.url).origin === self.location.origin && "focus" in p) {
+          await p.focus();
+          if ("navigate" in p) await p.navigate(target).catch(() => undefined);
+          return;
+        }
+      }
+      await self.clients.openWindow(target);
+    })(),
+  );
+});

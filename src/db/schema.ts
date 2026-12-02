@@ -655,3 +655,37 @@ export const closeSubmissions = pgTable(
   },
   (t) => [uniqueIndex("close_submissions_user_key").on(t.userId, t.key), index("close_submissions_created").on(t.createdAt)],
 );
+
+/**
+ * A browser's web push subscription (plan 4 C3), per user and device. `endpoint` is the push
+ * service URL the browser gave (unique: a phone handed to another rep follows whoever subscribed
+ * last); `p256dh` and `auth` are the browser's public encryption keys. A subscription the push
+ * service reports gone (404/410) is deleted.
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    companyId: companyId(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("push_subscriptions_endpoint").on(t.endpoint), index("push_subscriptions_user").on(t.companyId, t.userId)],
+);
+
+/** Which notifications a user wants (no row: all on; nothing is sent without a subscription). */
+export const pushPrefs = pgTable("push_prefs", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  companyId: companyId(),
+  closeReminder: boolean("close_reminder").notNull().default(true),
+  teamAlert: boolean("team_alert").notNull().default(true),
+  morningBrief: boolean("morning_brief").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

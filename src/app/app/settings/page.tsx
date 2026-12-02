@@ -10,17 +10,23 @@ import { requireCtx } from "@/server/auth/guard";
 import { AiNotice } from "@/ui/components/AiNotice";
 import { ClearConversation } from "@/app/app/assistant/clear-conversation";
 import { getLogin } from "@/server/repos/profile";
-import { setLocaleAction } from "./actions";
+import { removePushSubscriptionAction, savePushPrefsAction, savePushSubscriptionAction, setLocaleAction } from "./actions";
+import { pushConfig } from "@/server/push/config";
+import { getPushPrefs } from "@/server/push/subscriptions";
+import { NotificationsCard } from "@/ui/components/NotificationsCard";
 import { ChangePinForm } from "./change-pin-form";
 
 
 export default async function SettingsPage() {
   const ctx = await requireCtx();
-  const [t, locale, login, aiAccepted] = await Promise.all([
+  // Web push is invisible until the owner sets the VAPID keys (plan 4 C3).
+  const push = pushConfig();
+  const [t, locale, login, aiAccepted, pushPrefs] = await Promise.all([
     getTranslations("settings"),
     getLocale(),
     getLogin(ctx),
     aiNoticeAccepted(ctx),
+    push ? getPushPrefs(ctx) : null,
   ]);
   return (
     <>
@@ -84,6 +90,19 @@ export default async function SettingsPage() {
             <ChevronLeft aria-hidden size={20} strokeWidth={1.9} className="shrink-0 text-ink-2 ltr:-scale-x-100" />
           </Link>
         </section>
+        {push && pushPrefs && (
+          <section aria-labelledby="push-title" className="flex flex-col gap-2.5">
+            <h2 id="push-title" className={`m-0 text-[15px] font-bold ${locale === "ur" ? "leading-[2.2]" : ""}`}>
+              {t("notifications.title")}
+            </h2>
+            <NotificationsCard
+              publicKey={push.publicKey}
+              role={ctx.role === "supervisor" ? "supervisor" : "rep"}
+              initialPrefs={pushPrefs}
+              actions={{ save: savePushSubscriptionAction, remove: removePushSubscriptionAction, savePrefs: savePushPrefsAction }}
+            />
+          </section>
+        )}
         <section aria-labelledby="pin-title" className="flex flex-col gap-2.5">
           <h2 id="pin-title" className="m-0 text-[15px] font-bold">
             {t("pin.title")}

@@ -247,3 +247,17 @@ describe("migration 0023 close submissions", () => {
     await expect(db.execute(sql`insert into close_submissions (id, company_id, user_id, key, close_date) values ('k3', 'c1', 'u1', 'key-0123456789abcdef', '2026-11-13')`)).rejects.toThrow();
   });
 });
+
+describe("migration 0024 web push", () => {
+  it("only adds the subscription and preference tables; one row per endpoint and per user", async () => {
+    const db = await createTestDbAt("0023_close_submissions");
+    await db.execute(sql`insert into companies (id, name, selling_weekdays) values ('c1', 'Co', '{6,0,1,2,3,4}')`);
+    await db.execute(sql`insert into users (id, company_id, role, name, login) values ('u1', 'c1', 'rep', 'Rep', 'rep1')`);
+    await migrateRest(db);
+    await db.execute(sql`insert into push_subscriptions (id, company_id, user_id, endpoint, p256dh, auth) values ('p1', 'c1', 'u1', 'https://push.example.test/1', 'k', 'a')`);
+    await expect(db.execute(sql`insert into push_subscriptions (id, company_id, user_id, endpoint, p256dh, auth) values ('p2', 'c1', 'u1', 'https://push.example.test/1', 'k', 'a')`)).rejects.toThrow();
+    await db.execute(sql`insert into push_prefs (user_id, company_id) values ('u1', 'c1')`);
+    const prefs = (await db.execute(sql`select close_reminder, team_alert, morning_brief from push_prefs`)) as unknown as { rows: unknown[] };
+    expect(prefs.rows).toEqual([{ close_reminder: true, team_alert: true, morning_brief: true }]);
+  });
+});

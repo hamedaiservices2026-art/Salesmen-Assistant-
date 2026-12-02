@@ -7,6 +7,8 @@ import { normalizePin } from "@/server/auth/pin";
 import { SESSION_COOKIE } from "@/server/auth/sessions";
 import { requireCtx } from "@/server/auth/guard";
 import { setLocale } from "./locale";
+import { pushConfig } from "@/server/push/config";
+import { removeSubscription, saveSubscription, setPushPrefs } from "@/server/push/subscriptions";
 
 export async function setLocaleAction(form: FormData): Promise<void> {
   const ctx = await requireCtx();
@@ -33,4 +35,24 @@ export async function changePinAction(_prev: ChangePinState, form: FormData): Pr
   if (normalizePin(newPin) !== normalizePin(text(form, "confirm"))) return { error: "mismatch" };
   const result = await changePin(ctx, { currentPin: text(form, "currentPin"), newPin, keepToken });
   return result.ok ? { status: "done" } : { error: result.error };
+}
+
+/** Web push (plan 4 C3): nothing happens while the VAPID keys are not set. */
+export async function savePushSubscriptionAction(subscription: unknown): Promise<{ ok: boolean }> {
+  const ctx = await requireCtx();
+  if (!pushConfig()) return { ok: false };
+  return { ok: (await saveSubscription(ctx, subscription)).ok };
+}
+
+export async function removePushSubscriptionAction(endpoint: unknown): Promise<void> {
+  const ctx = await requireCtx();
+  await removeSubscription(ctx, endpoint);
+}
+
+export async function savePushPrefsAction(prefs: unknown): Promise<{ ok: boolean }> {
+  const ctx = await requireCtx();
+  if (!pushConfig() || prefs === null || typeof prefs !== "object") return { ok: false };
+  const p = prefs as Record<string, unknown>;
+  await setPushPrefs(ctx, { closeReminder: p.closeReminder === true, teamAlert: p.teamAlert === true, morningBrief: p.morningBrief === true });
+  return { ok: true };
 }

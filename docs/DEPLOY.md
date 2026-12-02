@@ -83,7 +83,7 @@ Production never loads the demo: it has accounts whose passwords would be public
 
 ## 5. What to expect on the phone
 
-- It is a website, not yet an installable app: open it in Safari. Home Screen install, push notifications, and offline use arrive in plan 4.
+- It is a website the rep can add to his Home Screen (the install guide in Settings). With no signal he can still fill and save his close (section 9). Push notifications work once the owner sets the keys in section 10.
 - With AI set up (section 7) the rep can record his day by a photo of the day-end report or a voice note, reviews the filled form and confirms it, attaches photos to returns, and asks the assistant about his numbers and the policy documents. Without it, typing works as before and the photo, voice and assistant buttons say they are unavailable.
 - Arabic is the default; Settings switches to English or Urdu.
 - A mid-month incentive created in `/admin/incentives` reaches each rep as an in-app notification (the bell on his home screen shows the unread count).
@@ -161,7 +161,7 @@ The AI features and the photos are optional. Nothing in sections 1 to 6 needs th
 | A draft's receipt (the proof a close was read for this rep and day) | Valid for 24 hours, deleted a day after it expires | |
 | Voice recordings | Not kept | Only the text is used. |
 
-Old items are cleared by `runMaintenance` (`src/server/maintenance.ts`). It runs after a photo upload or an assistant question, at most once every 10 minutes per server instance, so something may outlive its period until the next upload or question; meanwhile the app serves no photo past its retention and shows no conversation row older than 30 days. Plan 4 adds a scheduled job that calls the same function.
+Old items are cleared by `runMaintenance` (`src/server/maintenance.ts`). It runs after a photo upload or an assistant question, at most once every 10 minutes per server instance, so something may outlive its period until the next upload or question; meanwhile the app serves no photo past its retention and shows no conversation row older than 30 days. The daily job (section 10) also calls the same function every morning, so retention no longer waits for an upload or a question.
 
 ### What to check on a real iPhone in week one
 
@@ -190,3 +190,48 @@ Each has a working default and none blocks the build.
 9. **Reading aloud.** Default: the phone's own voice; no button when the phone has no Arabic voice. If the pilot rep's iPhone has none, is a server voice (possibly paid later) wanted?
 10. **Returns and focus items in a photo.** Default: the rep types them. Should a later version try to read them from the report?
 11. **The real report.** Screenshots of the sales program's day-end report are still needed (design spec section 13, item 3) to fill the label mapping and to test reading on real photos, and real Arabic voice notes from the rep to test the dialect.
+
+## 9. Offline close (plan 4 C2)
+
+The rep can fill and save his close with no signal; it is sent when the signal returns.
+
+- **How it works.** With no signal, "Confirm the day" keeps the close on the phone and says so. A banner on every app screen shows "Waiting to send (n)". The phone sends the queue by itself when the app opens, when the signal returns and when the app comes back to the front; on Android Chrome the browser also sends it in the background (Background Sync). iPhone has no background sync: the close goes when the rep next opens the app with signal.
+- **Opening the app with no signal** shows the offline page: the queue and a short close form for today (sales lines and money), as the close screen last showed them on this phone. The rep must have opened the close screen once with signal on that phone.
+- **Photos taken with no signal** (up to 6) are kept on the phone. With signal, the banner offers "Read them now": the rep opens them and taps Read, and the AI draft is checked and confirmed as usual. Nothing is read or confirmed without him. Return photos still need signal (they upload at once).
+- **Checks on arrival.** Every close is checked by the server when it arrives, on the server's today: the date (not in the future, a selling day), every figure, the photos. A close the server refuses stays on the phone marked "needs your check" with the reason; the rep opens it (his figures are filled in) or drops it.
+- **The server wins.** A queued close never overwrites a close that changed after the phone saw it (edited on another device, or confirmed earlier): it comes back for the rep's check instead. Lines an admin's upload set keep the admin's figure, as always.
+- **Never applied twice.** Each queued close carries a key made on the phone; a retry (lost answer, the page and the background worker both sending) is recognised and changes nothing (table `close_submissions`, migration 0023; keys kept 30 days).
+- **What the phone keeps** (IndexedDB, this browser only): the rep's typed fields and the day for each waiting close, the version of the day he saw, the photos he took for a waiting photo close, the close form's layout (line names and units, no figures), and a short hash naming the signed-in rep (never his id). A waiting close is dropped after 14 days. **Signing out deletes all of it**, including closes not yet sent. Another rep signing in on the same phone never sees or sends them (the server also refuses a close queued under another rep's session).
+- **What the service worker caches** (`public/sw.js`): the offline page and the static build files (scripts, styles, icons) only, in one cache per deployment; old caches are deleted when a new deployment takes over. It never caches a signed-in page, an API answer, a server action or a private photo (`/files/*`).
+
+## 10. Web push and the daily job (plan 4 C3)
+
+Push is **off and invisible** until the keys below are set. Nothing else depends on it.
+
+### Owner's checklist
+
+1. On a computer with the repo: `pnpm push:keys`. It prints a new `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` (shown once, never written to a file).
+2. In Vercel (Settings, Environment Variables, **Production**) add:
+   - `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`: the two printed values;
+   - `VAPID_SUBJECT`: the app's contact, `mailto:<an address you read>` (or an `https://` page of yours). Push services use it to reach the sender; it is not shown to reps;
+   - `CRON_SECRET`: a random string of at least 16 characters (a password manager's 40 letters and digits). Vercel sends it to the daily job; the job refuses any request without it.
+3. Redeploy. Settings on the phone now shows **Notifications**.
+4. Keep `VAPID_PRIVATE_KEY` private. A new key pair invalidates every phone's subscription: each rep turns notifications on again.
+
+### On the phone
+
+- The rep or supervisor turns **Notifications** on in Settings. The phone asks permission only then, on his tap. Switches below choose what is sent: the close reminder, the morning brief, and for a supervisor "reps who have not closed".
+- **iPhone:** push works only for the app added to the Home Screen, on iOS 16.4 or later. In Safari the switch is replaced by that explanation and a link to the install guide.
+- A notification holds a generic title and body in the user's language and a link into the app; never a name, a figure or a customer. Tapping it opens the app.
+
+### The daily job and its limits
+
+- **Vercel Hobby runs a cron job at most once a day**, at a time that may drift within the hour. `vercel.json` runs `GET /api/cron/daily` at 03:41 UTC (06:41 Riyadh). That one run:
+  - sends the **morning brief** on a selling day;
+  - tells a rep who did not close the **last selling day** to record it (a rep who has never closed is not chased);
+  - tells a supervisor that some of his reps did not close the last selling day;
+  - runs the retention sweep (section 7).
+- **The evening "close today" reminder** cannot run from Hobby's single cron. The same route sends it with `?run=reminder`: any external scheduler (for example a free cron service) can call `GET https://<your-domain>/api/cron/daily?run=reminder` with the header `Authorization: Bearer <CRON_SECRET>` at, say, 19:30 Riyadh. Until then there is no evening reminder; the morning "last selling day not closed" covers the gap. On a paid Vercel plan, add a second entry to `vercel.json` instead.
+- The run uses one time for every company: a company in a time zone far from Riyadh gets the brief at another local hour.
+- A phone that uninstalled the app or blocked notifications is removed when the push service says so (404/410). Any other push failure is counted and ignored: the app never waits on push.
+- The job's answer holds counts only (companies, notifications, sent, failed, removed, and the sweep's counts).

@@ -504,6 +504,12 @@ async function main() {
   check("confirming it saves and clears it from the phone", path(page) === "/app" && (await page.getByTestId("offline-banner").count()) === 0, "/app without the banner", page.url());
   await page.goto(`${base}/app/history/2026-11`, { waitUntil: "load" });
   hasToken("the rep's checked figure is saved (107)", await body(page), "107");
+  // Web push is invisible without its keys, and the daily job refuses everyone without CRON_SECRET.
+  await page.goto(`${base}/app/settings`, { waitUntil: "load" });
+  check("without the push keys Settings shows no Notifications", (await page.getByTestId("notifications-card").count()) === 0, "no card", "card shown");
+  const cronRes = await fetch(`${base}/api/cron/daily`, { headers: { authorization: "Bearer anything-at-all-123456" } });
+  check("the daily job refuses every request when CRON_SECRET is not set (401)", cronRes.status === 401, 401, cronRes.status);
+
   // Signing out clears the phone's offline storage.
   await page.goto(`${base}/app/close`, { waitUntil: "load" });
   await ctx.setOffline(true);

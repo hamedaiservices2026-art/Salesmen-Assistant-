@@ -28,7 +28,7 @@ function load() {
   // `const` names are not properties of the sandbox's global: copy the ones under test out.
   runInNewContext(`${SOURCE}\n;globalThis.__names = { CACHE, DB_NAME, DB_VERSION, QUEUE, META };`, context);
   Object.assign(context, context.__names as object);
-  return { handlers, context };
+  return { handlers, context, self };
 }
 
 function fetchEvent(url: string, init: { method?: string; mode?: string } = {}) {
@@ -40,7 +40,7 @@ function fetchEvent(url: string, init: { method?: string; mode?: string } = {}) 
 }
 
 describe("the service worker", () => {
-  const { handlers, context } = load();
+  const { handlers, context, self: self_ } = load();
   const answers = (url: string, init?: { method?: string; mode?: string }) => {
     const f = fetchEvent(url, init);
     handlers.fetch!(f.event);
@@ -98,5 +98,23 @@ describe("the service worker", () => {
       expect(worker.action).toBe(pageAction);
       if (!page.remove && page.outcome === "attention") expect(JSON.parse(JSON.stringify(worker.errors))).toEqual(page.item.errors);
     }
+  });
+
+  it("a notification opens only a path inside the app", () => {
+    const safe = context.safeAppPath as (u: unknown) => string;
+    expect(safe("/app/close?date=2026-11-12")).toBe("/app/close?date=2026-11-12");
+    expect(safe("/app")).toBe("/app");
+    for (const bad of ["https://evil.test/app", "//evil.test/app", "/admin", "/application", "javascript:alert(1)", 5, null]) expect(safe(bad)).toBe("/app");
+  });
+
+  it("shows the push's generic title and body with the app's icon; an empty push shows nothing", async () => {
+    const shown: unknown[] = [];
+    (self_ as { registration?: unknown }).registration = { showNotification: async (title: string, o: unknown) => void shown.push({ title, ...(o as object) }) };
+    const waits: Promise<unknown>[] = [];
+    const push = (data: unknown) => handlers.push!({ data: { json: () => data }, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    push({ title: "Close the day", body: "Today's close is not recorded yet.", url: "https://evil.test", tag: "closeReminder" });
+    push({});
+    await Promise.all(waits);
+    expect(JSON.parse(JSON.stringify(shown))).toEqual([{ title: "Close the day", body: "Today's close is not recorded yet.", icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", tag: "closeReminder", data: { url: "/app" } }]);
   });
 });

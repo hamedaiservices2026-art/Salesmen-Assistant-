@@ -600,7 +600,10 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   // ---- December: November's targets and scheme carry forward until December's are entered. ----
   step("December: the pilot rep and admin see November's targets and scheme carried");
   await stopServer();
-  const decBase = await startServer({ ...env, SETUP_TOKEN, APP_TODAY: "2026-12-02" });
+  // Web push switched on for this server (synthetic keys made for this run; nothing is sent).
+  const vapid = createRequire(import.meta.url)("web-push").generateVAPIDKeys();
+  const CRON_SECRET = "e2e-cron-secret-0123456789abcdef";
+  const decBase = await startServer({ ...env, SETUP_TOKEN, APP_TODAY: "2026-12-02", VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, VAPID_SUBJECT: "mailto:ops@example.test", CRON_SECRET });
   const gotoDec = (page, p) => page.goto(`${decBase}${p}`, { waitUntil: "load" });
   await gotoDec(rep, "/app");
   let dec = await body(rep);
@@ -660,6 +663,53 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   await gotoDec(admin, "/admin/schemes?ym=2027-01");
   const janLine = await admin.locator('section[id^="card-"]').first().locator('select[id$="-line"]').inputValue();
   check("January's published part names the category (group:beverage)", janLine === "group:beverage", "group:beverage", janLine);
+
+  step("Web push (keys set on this server): the Settings switch, the iPhone note, the daily job");
+  // Headless Chromium reports notifications as blocked unless granted; the blocked note is shown first.
+  await gotoDec(rep, "/app/settings");
+  await rep.getByTestId("notifications-card").waitFor({ timeout: 15000 });
+  await rep.locator('[data-testid="notifications-card"] [role="alert"]').waitFor({ timeout: 15000 }).catch(() => {});
+  has("blocked notifications are explained, with no switch", await rep.getByTestId("notifications-card").innerText(), "الإشعارات مقفولة للتطبيق ده. ا");
+  // Headless Chromium keeps the permission "denied" even when granted: a phone that has not been
+  // asked yet reads "default", so the page sees that here, and counts any permission request.
+  const pushCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await pushCtx.addCookies(await rep.context().cookies());
+  await pushCtx.addInitScript(() => {
+    window.__permissionAsks = 0;
+    Object.defineProperty(Notification, "permission", { get: () => "default" });
+    Notification.requestPermission = async () => {
+      window.__permissionAsks++;
+      return "default";
+    };
+  });
+  const pushPage = await pushCtx.newPage();
+  await pushPage.goto(`${decBase}/app/settings`, { waitUntil: "load" });
+  await pushPage.getByTestId("notifications-card").waitFor({ timeout: 15000 });
+  has("Settings shows Notifications once the keys are set", await body(pushPage), "الإشعارات");
+  const sw = pushPage.getByRole("switch");
+  // The card works out what the browser supports after it loads.
+  await sw.waitFor({ timeout: 15000 }).catch(() => {});
+  check("the switch is off until the rep taps it (no permission asked on load)", (await sw.count()) === 1 && (await sw.getAttribute("aria-checked")) === "false" && (await pushPage.evaluate(() => window.__permissionAsks)) === 0, "one switch, off, no ask", `${await sw.count()}`);
+  await sw.click();
+  await pushPage.waitForFunction(() => window.__permissionAsks === 1, null, { timeout: 10000 }).catch(() => {});
+  check("tapping it asks the phone's permission (once)", (await pushPage.evaluate(() => window.__permissionAsks)) === 1, 1, await pushPage.evaluate(() => window.__permissionAsks));
+  check("and a permission not given leaves it off", (await sw.getAttribute("aria-checked")) === "false", "off", await sw.getAttribute("aria-checked"));
+  await pushCtx.close();
+  const iphonePush = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1" });
+  await iphonePush.addCookies(await rep.context().cookies());
+  const ipp = await iphonePush.newPage();
+  await ipp.goto(`${decBase}/app/settings`, { waitUntil: "load" });
+  await ipp.getByTestId("notifications-card").waitFor({ timeout: 15000 });
+  has("on an iPhone in Safari it says to add the app to the Home Screen first (iOS 16.4+)", await ipp.getByTestId("notifications-card").innerText(), "16.4");
+  check("and offers no switch there", (await ipp.getByRole("switch").count()) === 0, "no switch", "a switch");
+  await iphonePush.close();
+  const noAuth = await fetch(`${decBase}/api/cron/daily`);
+  check("the daily job refuses a request without the secret (401)", noAuth.status === 401, 401, noAuth.status);
+  const wrongAuth = await fetch(`${decBase}/api/cron/daily`, { headers: { authorization: "Bearer wrong" } });
+  check("and with a wrong secret (401)", wrongAuth.status === 401, 401, wrongAuth.status);
+  const job = await fetch(`${decBase}/api/cron/daily`, { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+  const jobBody = await job.json().catch(() => ({}));
+  check("with the secret it runs: push counts and the sweep, counts only", job.status === 200 && jobBody.run === "morning" && typeof jobBody.push === "object" && jobBody.push.notifications === 0 && jobBody.maintenance !== null, "200 morning, 0 notifications", JSON.stringify(jobBody));
 }
 
 async function cleanup() {
