@@ -710,6 +710,85 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   const job = await fetch(`${decBase}/api/cron/daily`, { headers: { authorization: `Bearer ${CRON_SECRET}` } });
   const jobBody = await job.json().catch(() => ({}));
   check("with the secret it runs: push counts and the sweep, counts only", job.status === 200 && jobBody.run === "morning" && typeof jobBody.push === "object" && jobBody.push.notifications === 0 && jobBody.maintenance !== null, "200 morning, 0 notifications", JSON.stringify(jobBody));
+
+  // Last on purpose: it adds lines to the pilot company. Synthetic amounts in the shape of an FMCG plan.
+  step("Scheme editor: an FMCG plan built by hand (categories, all-three condition, package incentive, cap) and the test box");
+  await gotoDec(admin, "/admin/lines");
+  const addGroupedLine = async (nameAr, code, groupCode) => {
+    const form = admin.locator('form:has(input[name="code"])').first();
+    await form.locator('input[name="nameAr"]').fill(nameAr);
+    await form.locator('input[name="code"]').fill(code);
+    await form.locator('select[name="unit"]').selectOption("cases");
+    await form.locator('input[name="groupCode"]').fill(groupCode);
+    await form.locator('button[type="submit"]').click();
+    await admin.locator('[role="status"]', { hasText: copy("admin.lines.saved") }).first().waitFor({ timeout: 20000 });
+    await gotoDec(admin, "/admin/lines");
+  };
+  await addGroupedLine("غازي اختبار", "csd-t", "csd");
+  await addGroupedLine("مشروبات أخرى اختبار", "lrb-t", "lrb");
+  await addGroupedLine("مياه اختبار", "water-t", "water");
+  await addGroupedLine("علبة ترويج اختبار", "pkg-can-t", "");
+  await addGroupedLine("عبوة ترويج اختبار", "pkg-pet-t", "");
+  // October 2026 has no scheme of its own and none carried into it: the editor starts empty.
+  await gotoDec(admin, "/admin/schemes?ym=2026-10");
+  check("the October editor starts with no parts", (await admin.locator('section[id^="card-"]').count()) === 0, 0, await admin.locator('section[id^="card-"]').count());
+  const addCard = async (preset, labelAr) => {
+    await admin.getByRole("button", { name: copy("admin.schemes.add.button") }).click();
+    await admin.locator("#preset-menu button").filter({ has: admin.getByText(copy(`admin.schemes.presets.${preset}.name`), { exact: true }) }).click();
+    const c = admin.locator('section[id^="card-"]').last();
+    await c.locator('input[id$="-label-ar"]').fill(labelAr);
+    return c;
+  };
+  for (const [label, group, at100, at110] of [["عمولة غازي", "csd", "1200", "2400"], ["عمولة أخرى", "lrb", "600", "1200"], ["عمولة مياه", "water", "700", "1400"]]) {
+    const c = await addCard("tiers", label);
+    await c.locator('select[id$="-line"]').selectOption(`group:${group}`);
+    await c.locator('input[id$="-tier-0-from"]').fill("100");
+    await c.locator('input[id$="-tier-0-pay"]').fill(at100);
+    await c.getByRole("button", { name: copy("admin.schemes.card.tiers.add") }).click();
+    await c.locator('input[id$="-tier-1-from"]').fill("110");
+    await c.locator('input[id$="-tier-1-pay"]').fill(at110);
+  }
+  const gateCard = await addCard("gate", "الثلاث فئات 100%");
+  const addLineCondition = `${copy("admin.schemes.card.conditions.add")}: ${copy("admin.schemes.card.conditions.kindLine")}`;
+  await gateCard.getByRole("button", { name: addLineCondition }).click();
+  await gateCard.getByRole("button", { name: addLineCondition }).click();
+  for (const [i, group] of ["csd", "lrb", "water"].entries()) {
+    await gateCard.locator(`select[id$="-leaf-${i}-line"]`).selectOption(`group:${group}`);
+    await gateCard.locator(`input[id$="-leaf-${i}-pct"]`).fill("100");
+  }
+  for (const label of ["عمولة غازي", "عمولة أخرى", "عمولة مياه"]) await gateCard.getByLabel(label, { exact: true }).check();
+  const pkgIds = [];
+  for (const [label, line] of [["حافز العلبة", "علبة ترويج اختبار"], ["حافز العبوة", "عبوة ترويج اختبار"]]) {
+    const c = await addCard("rate", label);
+    await c.locator('select[id$="-line"]').selectOption({ label: line });
+    pkgIds.push(await c.locator('select[id$="-line"]').inputValue());
+    await c.locator('input[id$="-rate"]').fill("2");
+  }
+  const [canId, petId] = pkgIds;
+  const capCard = await addCard("cap", "الحد الأعلى");
+  await capCard.locator('input[id$="-amount"]').fill("3500");
+  const words = await admin.getByTestId("scheme-words").innerText();
+  has("the plain-words summary states the 110% tier", words, "2,400");
+  has("and the cap", words, "3,500");
+  const fillTest = async (achievedPkg) => {
+    for (const g of ["csd", "lrb", "water"]) await admin.locator(`[data-testid="test-target-group:${g}"]`).fill("1000");
+    for (const id of [canId, petId]) await admin.locator(`[data-testid="test-achieved-${id}"]`).fill(achievedPkg);
+  };
+  await fillTest("100");
+  await admin.getByRole("button", { name: copy("admin.schemes.test.at100") }).click();
+  const total100 = await admin.getByTestId("test-total").innerText();
+  check("at 100% the test box pays 2,500 + 2 x 2 x 100 package incentive = 2,900", total100 === "2,900", "2,900", total100);
+  await admin.getByRole("button", { name: copy("admin.schemes.test.at110") }).click();
+  const total110 = await admin.getByTestId("test-total").innerText();
+  check("at 110% the test box earns 5,000 + 400 and is capped at 3,500", total110 === "3,500", "3,500", total110);
+  hasToken("and the 1,900 above the cap is shown, not dropped", await admin.locator("#scheme-test").innerText(), "-1,900");
+  await admin.locator(`[data-testid="test-achieved-group:water"]`).fill("990");
+  const blocked = await admin.getByTestId("test-total").innerText();
+  check("Water under 100% holds back all three tiers: only the 400 incentive is left", blocked === "400", "400", blocked);
+  await admin.getByRole("button", { name: copy("admin.schemes.save.draft") }).click();
+  await admin.locator('[role="status"]', { hasText: copy("admin.schemes.save.saved") }).first().waitFor({ timeout: 20000 });
+  await gotoDec(admin, "/admin/schemes?ym=2026-10");
+  check("the server accepts and stores the plan as October's draft (7 parts)", (await admin.locator('section[id^="card-"]').count()) === 7, 7, await admin.locator('section[id^="card-"]').count());
 }
 
 async function cleanup() {
