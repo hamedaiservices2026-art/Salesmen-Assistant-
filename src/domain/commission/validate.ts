@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ISODate } from "../calendar";
 import type { LineKind } from "../lines";
 import type { Unit } from "../money";
+import { isPaying } from "./evaluate";
 import { groupCodeOf } from "./groups";
 import type { Component, Condition, LeafCondition, Pay } from "./types";
 
@@ -36,6 +37,8 @@ export const SCHEME_ISSUE_CODES = [
   "empty_all",
   "gate_unknown_target",
   "pct_needs_value",
+  "bad_factor",
+  "cap_overlap",
   "too_many_issues",
 ] as const;
 export type SchemeIssueCode = (typeof SCHEME_ISSUE_CODES)[number];
@@ -56,6 +59,9 @@ const BPS_MAX = 10_000;
 /** Sanity caps in minor units (halalas): a fixed pay up to 1e11, a per-carton rate up to 1e6 (with CASES_MAX 1e8 cases and 26 days, rate x cases x 26 stays below 2^53). */
 const FIXED_MAX = 100_000_000_000;
 const PER_CASE_MAX = 1_000_000;
+/** A multiplier's factor in tenths: more than 1 (11 = 1.1×) and at most 10 (100 = 10×). */
+const FACTOR_MIN = 11;
+const FACTOR_MAX = 100;
 /** At most this many issues are returned; a final `too_many_issues` marks a truncated list. */
 const MAX_ISSUES = 100;
 
@@ -123,6 +129,21 @@ const componentSchema = z.discriminatedUnion("type", [
     appliesTo: z.array(componentId).min(1).max(MAX_COMPONENTS),
     ...labels,
   }),
+  z.object({
+    id: componentId,
+    type: z.literal("multiplier"),
+    condition,
+    factorTenths: z.number(),
+    appliesTo: z.array(componentId).min(1).max(MAX_COMPONENTS),
+    ...labels,
+  }),
+  z.object({
+    id: componentId,
+    type: z.literal("cap"),
+    amount: z.number(),
+    appliesTo: z.array(componentId).min(1).max(MAX_COMPONENTS).optional(),
+    ...labels,
+  }),
 ]);
 const componentsSchema = z.array(componentSchema).max(MAX_COMPONENTS);
 
@@ -149,7 +170,12 @@ function leavesOf(c: Condition): LeafCondition[] {
  * - a bonus window is ordered and inside the month; a bonus whose condition names a line (also
  *   inside `all`) spans the whole month, and one naming a focus item has exactly that item's window,
  *   so the month's sums are the window's sums and a bonus met after its window cannot appear;
- * - `all` has 2–4 conditions; a gate applies only to existing non-gate components.
+ * - `all` has 2–4 conditions; a gate, a multiplier and a cap list only existing paying components
+ *   (tiered, per_unit, bonus);
+ * - a multiplier's `factorTenths` is a whole number 11–100 (1.1× to 10×);
+ * - a cap's amount is a safe whole number ≥ 1; a paying component is in at most one cap with
+ *   `appliesTo`, and there is at most one cap on the whole scheme (`cap_overlap`), so caps never
+ *   compete for the same money.
  *
  * One issue per path: the first rule that fails on a field is the one reported.
  */
@@ -179,7 +205,9 @@ export function validateComponents(raw: unknown, refs: SchemeRefs): ValidateResu
   const groups = new Map((refs.groups ?? []).filter((g) => g.lineIds.length > 0).map((g) => [g.code, { unit: g.unit }]));
   const focus = new Map(refs.focus.map((f) => [f.id, f]));
   const { start, end } = refs.period;
-  const payable = new Set(components.filter((c) => c.type !== "gate").map((c) => c.id));
+  const payable = new Set(components.filter(isPaying).map((c) => c.id));
+  const capped = new Set<string>();
+  let schemeCap = false;
 
   const checkLine = (id: string, path: string) => {
     const code = groupCodeOf(id);
@@ -264,6 +292,28 @@ export function validateComponents(raw: unknown, refs: SchemeRefs): ValidateResu
         c.appliesTo.forEach((id, j) => {
           if (!payable.has(id)) add(`${p}.appliesTo.${j}`, "gate_unknown_target");
         });
+        break;
+      }
+      case "multiplier": {
+        checkCondition(c.condition, `${p}.condition`);
+        if (!Number.isInteger(c.factorTenths) || c.factorTenths < FACTOR_MIN || c.factorTenths > FACTOR_MAX) add(`${p}.factorTenths`, "bad_factor");
+        c.appliesTo.forEach((id, j) => {
+          if (!payable.has(id)) add(`${p}.appliesTo.${j}`, "gate_unknown_target");
+        });
+        break;
+      }
+      case "cap": {
+        if (!amountOk(c.amount) || c.amount < 1) add(`${p}.amount`, "bad_amount");
+        if (c.appliesTo === undefined) {
+          if (schemeCap) add(`${p}.appliesTo`, "cap_overlap");
+          schemeCap = true;
+          break;
+        }
+        c.appliesTo.forEach((id, j) => {
+          if (!payable.has(id)) add(`${p}.appliesTo.${j}`, "gate_unknown_target");
+          else if (capped.has(id)) add(`${p}.appliesTo.${j}`, "cap_overlap");
+        });
+        for (const id of c.appliesTo) capped.add(id);
         break;
       }
     }

@@ -26,7 +26,20 @@ export type Component =
       abovePct?: number;
     } & Labels)
   | ({ id: string; type: "bonus"; condition: Condition; amount: number; startsOn: string; endsOn: string } & Labels)
-  | ({ id: string; type: "gate"; condition: Condition; appliesTo: string[] } & Labels);
+  | ({ id: string; type: "gate"; condition: Condition; appliesTo: string[] } & Labels)
+  /**
+   * When the condition is met, the listed paying components (tiered, per_unit, bonus) are paid
+   * `factorTenths ÷ 10` times their own amount (20 = double, 15 = one and a half). The extra is its
+   * own result row. Several met multipliers on one component do not stack: the largest factor wins.
+   */
+  | ({ id: string; type: "multiplier"; condition: Condition; factorTenths: number; appliesTo: string[] } & Labels)
+  /**
+   * The most the listed paying components (with their multiplier extras) may pay together, or, with
+   * no `appliesTo`, the most the whole scheme may pay. What is above it is a negative result row, so
+   * the amount lost is always shown. Caps are applied after multipliers, component caps before the
+   * whole-scheme cap.
+   */
+  | ({ id: string; type: "cap"; amount: number; appliesTo?: string[] } & Labels);
 export type Scheme = { id: string; name: string; components: Component[] };
 /** One leaf of a condition, as evaluated. */
 export type ConditionPart = {
@@ -52,7 +65,11 @@ export type ComponentResult = {
     | "bonus_expired"
     | "bonus_not_started"
     | "blocked_by_gate"
-    | "no_target";
+    | "no_target"
+    | "multiplier_met"
+    | "multiplier_not_met"
+    | "capped"
+    | "under_cap";
   detail: {
     lineId?: string;
     focusItemId?: string;
@@ -65,10 +82,15 @@ export type ComponentResult = {
     parts?: ConditionPart[]; // an `all` condition: one entry per leaf, in order
     startsOn?: ISODate; // bonus_not_started
     endsOn?: ISODate; // bonus_expired
+    factorTenths?: number; // multiplier_*: the factor × 10
+    base?: number; // multiplier_met: the amount the factor was applied to; capped/under_cap: the amount before the cap
+    cap?: number; // capped/under_cap: the maximum
+    lost?: number; // capped: the amount above the maximum that is not paid (the row's amount is −lost)
+    scope?: "scheme" | "components"; // capped/under_cap
   };
 };
 export type EvalOptions = { asOf?: ISODate };
-export type Evaluation = { total: number; results: ComponentResult[] }; // gates are not in results
+export type Evaluation = { total: number; results: ComponentResult[] }; // gates are not in results; a cap row can be negative
 export type NearestWin = {
   componentId: string;
   label: string;

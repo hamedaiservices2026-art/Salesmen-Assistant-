@@ -103,11 +103,12 @@ function conditionDetail(condition: Condition): { lineId?: string; focusItemId?:
   return condition.kind === "focus_at_least" ? { focusItemId: condition.focusItemId } : { lineId: condition.lineId };
 }
 
-function bonusDetail(c: Extract<Component, { type: "bonus" }>, check: ReturnType<typeof checkCondition>): ComponentResult["detail"] {
+/** What a result says about its condition: the leaf's metric, or every leaf of an `all`. */
+function conditionResultDetail(condition: Condition, check: ReturnType<typeof checkCondition>): ComponentResult["detail"] {
   if (check.parts) return { parts: check.parts };
   const leaf = check.leaf!;
   return {
-    ...conditionDetail(c.condition),
+    ...conditionDetail(condition),
     achieved: leaf.achieved,
     ...(leaf.needed === null ? {} : neededDetail(leaf.needed, leaf.achieved)),
     ...(leaf.pct === undefined ? {} : { pct: leaf.pct }),
@@ -115,7 +116,7 @@ function bonusDetail(c: Extract<Component, { type: "bonus" }>, check: ReturnType
 }
 
 function evaluateComponent(
-  c: Exclude<Component, { type: "gate" }>,
+  c: Paying,
   input: SchemeInput,
   opts: EvalOptions,
 ): Omit<ComponentResult, "componentId" | "label"> {
@@ -169,7 +170,7 @@ function evaluateComponent(
     }
     case "bonus": {
       const check = checkCondition(c.condition, input);
-      const detail = bonusDetail(c, check);
+      const detail = conditionResultDetail(c.condition, check);
       // A met bonus pays whatever the date; an unmet one outside its window says which side it is on.
       if (check.met) return { amount: c.amount, reason: "bonus_met", detail };
       if (opts.asOf !== undefined && opts.asOf > c.endsOn)
@@ -183,24 +184,115 @@ function evaluateComponent(
   }
 }
 
+/** The component types that pay an amount of their own; a gate, a multiplier or a cap acts on them. */
+export const PAYING_TYPES = ["tiered", "per_unit", "bonus"] as const;
+export type Paying = Extract<Component, { type: (typeof PAYING_TYPES)[number] }>;
+export const isPaying = (c: Component): c is Paying => c.type === "tiered" || c.type === "per_unit" || c.type === "bonus";
+type Multiplier = Extract<Component, { type: "multiplier" }>;
+type Cap = Extract<Component, { type: "cap" }>;
+
+/** A sum that must stay an exact integer; anything larger is refused like `perCaseAmount`. */
+function safe(n: number): number {
+  if (!Number.isSafeInteger(n)) throw new RangeError("commission is too large to compute exactly");
+  return n;
+}
+
+/** A factor in tenths as text: 20 gives "2", 15 gives "1.5". */
+export function factorText(factorTenths: number): string {
+  return factorTenths % 10 === 0 ? String(factorTenths / 10) : `${Math.floor(factorTenths / 10)}.${factorTenths % 10}`;
+}
+
+/**
+ * Evaluation order (each step reads only the steps before it):
+ * 1. gates: a paying component listed by a failing gate pays 0 (`blocked_by_gate`);
+ * 2. paying components (tiered, per_unit, bonus) on their own;
+ * 3. multipliers: a met multiplier adds round((factor − 1) × amount) for each component it lists, as
+ *    its own row; on a component listed by several met multipliers only the largest factor counts
+ *    (the earlier one on a tie), so multipliers never stack;
+ * 4. caps: a cap with `appliesTo` limits those components plus their multiplier extras; then a cap
+ *    without `appliesTo` limits the running total of the whole scheme. The part above a cap is a
+ *    negative row (`capped`), so nothing is lost silently.
+ * Results keep the scheme's order (gates left out). Ids that a gate, multiplier or cap lists but the
+ * scheme does not have (a carried scheme drops ended bonuses) are ignored.
+ */
 export function evaluateScheme(scheme: Scheme, input: SchemeInput, opts: EvalOptions = {}): Evaluation {
-  // Gates first: a component protected by a failing gate is blocked regardless of its own result.
+  const paying = new Set(scheme.components.filter(isPaying).map((c) => c.id));
+  // 1. Gates first: a component protected by a failing gate is blocked regardless of its own result.
   const blockedBy = new Map<string, string>();
   for (const c of scheme.components) {
     if (c.type !== "gate" || checkCondition(c.condition, input).met) continue;
     for (const id of c.appliesTo) if (!blockedBy.has(id)) blockedBy.set(id, c.id);
   }
 
-  const results: ComponentResult[] = [];
+  // 2. Paying components.
+  const byId = new Map<string, ComponentResult>();
   for (const c of scheme.components) {
-    if (c.type === "gate") continue;
+    if (!isPaying(c)) continue;
     const gateId = blockedBy.get(c.id);
     if (gateId !== undefined) {
       const lineId = c.type === "bonus" ? conditionDetail(c.condition) : { lineId: c.lineId };
-      results.push({ componentId: c.id, label: c.label, amount: 0, reason: "blocked_by_gate", detail: { ...lineId, gateId } });
+      byId.set(c.id, { componentId: c.id, label: c.label, amount: 0, reason: "blocked_by_gate", detail: { ...lineId, gateId } });
       continue;
     }
-    results.push({ componentId: c.id, label: c.label, ...evaluateComponent(c, input, opts) });
+    byId.set(c.id, { componentId: c.id, label: c.label, ...evaluateComponent(c, input, opts) });
   }
-  return { total: results.reduce((s, r) => s + r.amount, 0), results };
+
+  // 3. Multipliers: the winning factor of each component, then each multiplier's extra.
+  const multipliers = scheme.components.filter((c): c is Multiplier => c.type === "multiplier");
+  const checks = new Map(multipliers.map((m) => [m.id, checkCondition(m.condition, input)]));
+  const winner = new Map<string, { id: string; factor: number }>();
+  for (const m of multipliers) {
+    if (!checks.get(m.id)!.met) continue;
+    for (const target of new Set(m.appliesTo)) {
+      if (!paying.has(target)) continue;
+      const w = winner.get(target);
+      if (!w || m.factorTenths > w.factor) winner.set(target, { id: m.id, factor: m.factorTenths });
+    }
+  }
+  /** Each paying component's amount plus its multiplier extra: what a component cap limits. */
+  const withExtra = new Map<string, number>();
+  for (const [id, r] of byId) withExtra.set(id, r.amount);
+  for (const m of multipliers) {
+    const check = checks.get(m.id)!;
+    const detail = { ...conditionResultDetail(m.condition, check), factorTenths: m.factorTenths };
+    if (!check.met) {
+      byId.set(m.id, { componentId: m.id, label: m.label, amount: 0, reason: "multiplier_not_met", detail });
+      continue;
+    }
+    let base = 0;
+    let extra = 0;
+    for (const target of new Set(m.appliesTo)) {
+      const r = byId.get(target);
+      if (!r || winner.get(target)?.id !== m.id) continue;
+      const more = safe(mulDivRound(r.amount, m.factorTenths, 10) - r.amount);
+      base = safe(base + r.amount);
+      extra = safe(extra + more);
+      withExtra.set(target, safe(withExtra.get(target)! + more));
+    }
+    byId.set(m.id, { componentId: m.id, label: m.label, amount: extra, reason: "multiplier_met", detail: { ...detail, base } });
+  }
+
+  // 4. Caps: on components first, then on the whole scheme.
+  const caps = scheme.components.filter((c): c is Cap => c.type === "cap");
+  const capRow = (c: Cap, before: number, scope: "scheme" | "components"): ComponentResult => {
+    const lost = Math.max(0, before - c.amount);
+    return lost > 0
+      ? { componentId: c.id, label: c.label, amount: -lost, reason: "capped", detail: { cap: c.amount, base: before, lost, scope } }
+      : { componentId: c.id, label: c.label, amount: 0, reason: "under_cap", detail: { cap: c.amount, base: before, scope } };
+  };
+  for (const c of caps) {
+    if (c.appliesTo === undefined) continue;
+    let before = 0;
+    for (const id of new Set(c.appliesTo)) if (paying.has(id)) before = safe(before + (withExtra.get(id) ?? 0));
+    byId.set(c.id, capRow(c, before, "components"));
+  }
+  for (const c of caps) {
+    if (c.appliesTo !== undefined) continue;
+    let before = 0;
+    for (const r of byId.values()) before = safe(before + r.amount);
+    byId.set(c.id, capRow(c, before, "scheme"));
+  }
+
+  const results = scheme.components.flatMap((c) => byId.get(c.id) ?? []);
+  return { total: safe(results.reduce((s, r) => s + r.amount, 0)), results };
 }

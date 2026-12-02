@@ -30,7 +30,7 @@ export function coverageTiers(scheme: Scheme | null, lineId: string): number[] {
   if (!scheme) return [];
   const pcts = scheme.components.flatMap((c) => {
     if (c.type === "tiered") return c.lineId === lineId ? c.tiers.map((t) => t.minPct) : [];
-    if (c.type === "bonus" || c.type === "gate") {
+    if (c.type === "bonus" || c.type === "gate" || c.type === "multiplier") {
       const leaves = c.condition.kind === "all" ? c.condition.conditions : [c.condition];
       return leaves.flatMap((l) => (l.kind === "line_pct_at_least" && l.lineId === lineId ? [l.minPct] : []));
     }
