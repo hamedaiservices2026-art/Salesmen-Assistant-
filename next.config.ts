@@ -4,6 +4,8 @@ import createNextIntlPlugin from "next-intl/plugin";
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
+  // The service worker's cache version (public/sw.js?v=...): one per deployment.
+  env: { BUILD_ID: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 12) || `local-${Date.now().toString(36)}` },
   serverExternalPackages: ["@electric-sql/pglite", "sharp"],
   async headers() {
     // Every page: no framing, no content sniffing, and the origin only as a referrer.
@@ -27,6 +29,8 @@ const nextConfig: NextConfig = {
       { source: "/invite/:path*", headers: noReferrer },
       { source: "/admin/invite/:path*", headers: noReferrer },
       { source: "/files/:path*", headers: photo },
+      // The service worker script itself is always checked for a new version.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, max-age=0" }] },
     ];
   },
   // The migrations are read from ./drizzle at run time; make sure a traced deployment ships them.

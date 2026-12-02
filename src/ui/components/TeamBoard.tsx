@@ -25,7 +25,7 @@ export async function TeamBoard({
 }) {
   const [t, tRoot, home] = await Promise.all([getTranslations("team.board"), getTranslations(), getTranslations("home")]);
   const unit = (u: Unit) => unitLabel((k) => tRoot(k as never), u, currency);
-  const amt = (n: number, u: Unit) => <bdi dir="ltr">{formatAmount(n, u)}</bdi>;
+  const amt = (n: number, u: Unit) => formatAmount(n, u);
 
   return (
     <section aria-labelledby="h-board" className="flex flex-col gap-3">
@@ -75,18 +75,18 @@ export async function TeamBoard({
                     <p className="m-0 flex flex-wrap items-baseline justify-between gap-x-3 text-[14.5px] font-semibold">
                       <span>{entryName(e)}</span>
                       <span className="text-[13.5px] tabular-nums">
-                        {e.today !== null ? t.rich("todayAmount", { amount: () => amt(e.today!, e.unit), unit: unit(e.unit) }) : t("todayNone")}
+                        {e.today !== null ? t("todayAmount", { amount: amt(e.today!, e.unit), unit: unit(e.unit) }) : t("todayNone")}
                         {e.needToday !== null && (
-                          <span className="text-ink-2"> · {t.rich("need", { amount: () => amt(e.needToday!, e.unit), unit: unit(e.unit) })}</span>
+                          <span className="text-ink-2"> · {t("need", { amount: amt(e.needToday!, e.unit), unit: unit(e.unit) })}</span>
                         )}
                       </span>
                     </p>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-2 tabular-nums">
                       <span>
                         {e.target > 0
-                          ? t.rich("month", { achieved: () => amt(e.achieved, e.unit), target: () => amt(e.target, e.unit), unit: unit(e.unit), pct: e.pct ?? 0 })
-                          : t.rich("monthNoTarget", { achieved: () => amt(e.achieved, e.unit), unit: unit(e.unit) })}
-                        {e.target > 0 && <> · {t.rich("expected", { amount: () => amt(e.expected, e.unit) })}</>}
+                          ? t("month", { achieved: amt(e.achieved, e.unit), target: amt(e.target, e.unit), unit: unit(e.unit), pct: e.pct ?? 0 })
+                          : t("monthNoTarget", { achieved: amt(e.achieved, e.unit), unit: unit(e.unit) })}
+                        {e.target > 0 && <> · {t("expected", { amount: amt(e.expected, e.unit) })}</>}
                       </span>
                       <StatusChip
                         status={e.status}

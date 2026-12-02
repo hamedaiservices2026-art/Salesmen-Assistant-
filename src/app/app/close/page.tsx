@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { draftContextKey } from "@/domain/ai/draft";
 import { formatAmount, inputValue, type Unit } from "@/domain/money";
 import { requireCtx } from "@/server/auth/guard";
+import { userKeyOf } from "@/server/auth/user-key";
 import { getCompanyPrefs } from "@/server/repos/company";
 import { focusName } from "@/domain/focus";
 import { derivedParts, groupName, isDailyLine, lineName as localLineName, sizeLabel } from "@/domain/lines";
@@ -11,7 +11,8 @@ import type { Locale } from "@/i18n/config";
 import { unitLabel as labelFor } from "@/ui/unit-label";
 import { AI_NOTICE_VERSION } from "@/server/ai/availability";
 import { aiStatus } from "@/server/ai/consent";
-import { getClose } from "@/server/repos/closes";
+import { closeStamp, getClose } from "@/server/repos/closes";
+import { isSubmissionKey } from "@/domain/offline/submission";
 import { loadCalendar } from "@/server/repos/month-data";
 import { getMonthView } from "@/server/repos/month-view";
 import { currentDay } from "@/server/today";
@@ -22,7 +23,7 @@ import { closeMonth, focusOn, resolveCloseDate } from "./close-date";
 import { CloseForm, type FormItem } from "./close-form";
 import { isOptionalLine } from "./parse-form";
 
-export default async function ClosePage({ searchParams }: { searchParams: Promise<{ date?: string | string[] }> }) {
+export default async function ClosePage({ searchParams }: { searchParams: Promise<{ date?: string | string[]; queued?: string | string[] }> }) {
   const ctx = await requireCtx();
   const [t, home, tRoot, locale, params, prefs] = await Promise.all([
     getTranslations("close"),
@@ -35,6 +36,8 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
   const label = (unit: Unit) => labelFor((k) => tRoot(k as never), unit, prefs.currency);
   const today = currentDay(ctx.timeZone);
   const requested = Array.isArray(params.date) ? params.date[0] : params.date;
+  // A close kept on the phone (plan 4 C2) to open here: only its key travels in the address.
+  const queuedParam = Array.isArray(params.queued) ? params.queued[0] : params.queued;
   const { date, selling } = await resolveCloseDate(ctx, today, requested);
 
   const d = new Date(`${date}T00:00:00Z`);
@@ -70,9 +73,10 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
 
   const { year, month } = closeMonth(date, today);
   const [prevYear, prevMonth] = month === 1 ? [year - 1, 12] : [year, month - 1];
-  const [view, saved, vision, stt, thisMonth, lastMonth] = await Promise.all([
+  const [view, saved, base, vision, stt, thisMonth, lastMonth] = await Promise.all([
     getMonthView(ctx, { year, month, today }),
     getClose(ctx, date),
+    closeStamp(ctx, date),
     aiStatus(ctx, "vision"),
     aiStatus(ctx, "stt"),
     loadCalendar(ctx, year, month),
@@ -81,7 +85,7 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
   // Past selling days a report's date may point to, so "open that day's close" is offered only for a day that opens.
   const pastSellingDays = [...lastMonth.selling, ...thisMonth.selling].filter((d) => d < today);
   // A hash of the user, so two reps on one phone never share a stored draft.
-  const userKey = createHash("sha256").update(`${ctx.companyId}:${ctx.userId}`).digest("hex").slice(0, 24);
+  const userKey = userKeyOf(ctx);
   const lineName = (l: { nameAr: string; nameEn: string; nameUr: string }) => localLineName(l, locale as Locale);
 
   const dailyLines = view.lines.filter(isDailyLine);
@@ -175,6 +179,9 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
         userKey={userKey}
         contextKey={contextKey}
         pastSellingDays={pastSellingDays}
+        base={base}
+        timeZone={ctx.timeZone}
+        queuedId={isSubmissionKey(queuedParam) ? queuedParam : null}
       />
     </>
   );

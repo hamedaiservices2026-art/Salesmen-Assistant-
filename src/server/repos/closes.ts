@@ -13,6 +13,7 @@ import { isFileId } from "@/domain/files";
 import { CLOSE_PHOTOS_MAX, RETURN_PHOTOS_MAX, attachFiles, inRetention } from "@/server/files/files";
 import { consumeDraftReceipt } from "@/server/ai/drafts";
 import { recordUnmatched } from "@/server/ai/unmatched";
+import { isStale, isSubmissionKey } from "@/domain/offline/submission";
 
 export type ReturnReason = "expired" | "damaged" | "other";
 
@@ -51,10 +52,31 @@ export type SavedClose = Omit<CloseForm, "returns" | "moneyEntered"> & {
   draft: boolean;
 };
 
-export type SaveCloseResult = { ok: true } | { ok: false; errors: Record<string, string> };
+/** `duplicate`: a retry of a submission key already applied; nothing was written. */
+export type SaveCloseResult = { ok: true; duplicate?: true } | { ok: false; errors: Record<string, string> };
+
+/** How a close sent from the phone's queue is applied (plan 4 C2). */
+export type QueuedSubmission = {
+  /** The client-generated key: a retry of an applied key changes nothing. */
+  submissionKey?: string;
+  /** The `updated_at` of the day's close the phone saw (null: none, or filled with no signal); see `isStale`. */
+  base?: { seen: string | null };
+};
 
 const NUMBER_FIELDS = ["cashSales", "creditSales", "collections", "expenses", "loaded", "sold", "returned"] as const;
 const REASONS: readonly string[] = ["expired", "damaged", "other"];
+
+/**
+ * The `updated_at` (ISO) of the caller's own close for a date, or null: what the close screen hands
+ * to a close queued on the phone, so the server can tell whether the day changed since (`isStale`).
+ */
+export async function closeStamp(ctx: Ctx, date: ISODate): Promise<string | null> {
+  const [row] = await ctx.db
+    .select({ updatedAt: s.dailyCloses.updatedAt })
+    .from(s.dailyCloses)
+    .where(and(eq(s.dailyCloses.companyId, ctx.companyId), eq(s.dailyCloses.userId, ctx.userId), eq(s.dailyCloses.date, date)));
+  return row ? row.updatedAt.toISOString() : null;
+}
 
 /** The rep's close for a date, or null. */
 export async function getClose(ctx: Ctx, date: ISODate): Promise<SavedClose | null> {
@@ -255,7 +277,7 @@ class PhotosMissing extends Error {
 export async function saveClose(
   ctx: Ctx,
   form: CloseForm,
-  opts?: { today?: ISODate; now?: Date; draftId?: string | null; unmatched?: readonly string[] },
+  opts?: { today?: ISODate; now?: Date; draftId?: string | null; unmatched?: readonly string[] } & QueuedSubmission,
 ): Promise<SaveCloseResult> {
   assertOwnContext(ctx);
   const today = opts?.today ?? currentDay(ctx.timeZone);
@@ -274,7 +296,7 @@ export async function saveClose(
     note: form.note === "" ? null : form.note,
   };
   try {
-    return await saveInTransaction(ctx, form, today, now, values, opts?.draftId ?? null, opts?.unmatched ?? []);
+    return await saveInTransaction(ctx, form, today, now, values, opts?.draftId ?? null, opts?.unmatched ?? [], opts ?? {});
   } catch (e) {
     if (e instanceof PhotosMissing) return { ok: false, errors: e.errors };
     throw e;
@@ -289,9 +311,35 @@ async function saveInTransaction(
   base: Omit<typeof s.dailyCloses.$inferInsert, "id" | "companyId" | "userId" | "date">,
   draftId: string | null,
   unmatched: readonly string[],
+  queued: QueuedSubmission,
 ): Promise<SaveCloseResult> {
   const companyId = ctx.companyId;
+  const key = queued.submissionKey;
+  if (key !== undefined && !isSubmissionKey(key)) return { ok: false, errors: { key: "invalid" } };
   return ctx.db.transaction(async (tx): Promise<SaveCloseResult> => {
+    // A queued copy (plan 4 C2): the day's close as it is now, locked until this save ends, so a copy
+    // sent at the same moment waits here and then sees this one's key and figures.
+    const current =
+      (key !== undefined || queued.base !== undefined) && typeof form.date === "string"
+        ? ((
+            await tx
+              .select({ status: s.dailyCloses.status, updatedAt: s.dailyCloses.updatedAt })
+              .from(s.dailyCloses)
+              .where(and(eq(s.dailyCloses.companyId, companyId), eq(s.dailyCloses.userId, ctx.userId), eq(s.dailyCloses.date, form.date)))
+              .for("update")
+          )[0] ?? null)
+        : null;
+    if (key !== undefined) {
+      // A retry of a key already applied (its answer was lost, or the page and the service worker
+      // both sent it) changes nothing, so a later edit of the day is never undone.
+      const [done] = await tx
+        .select({ id: s.closeSubmissions.id })
+        .from(s.closeSubmissions)
+        .where(and(eq(s.closeSubmissions.companyId, companyId), eq(s.closeSubmissions.userId, ctx.userId), eq(s.closeSubmissions.key, key)));
+      if (done) return { ok: true, duplicate: true };
+    }
+    // A queued copy never overwrites a close that changed after the phone saw it: the rep checks it.
+    if (queued.base !== undefined && isStale(current, queued.base.seen)) return { ok: false, errors: { stale: "changed" } };
     // A derived total line (the Kinza total) is never taken from the form: it is stored as the sum
     // of its group below (`syncDerivedTotals`), whatever was posted.
     const derived = await derivedLineIds(tx as unknown as Db, companyId);
@@ -299,6 +347,17 @@ async function saveInTransaction(
     // Validated inside the transaction so what is checked is what is written.
     const errors = await validate({ ...ctx, db: tx as unknown as Db }, form, today, now);
     if (Object.keys(errors).length > 0) return { ok: false, errors };
+    if (key !== undefined) {
+      // Claimed only once the close is valid (a refused copy can be corrected and sent again with
+      // the same key). A copy sent at the same moment waits on the unique index here, then finds
+      // the key taken and writes nothing.
+      const claimed = await tx
+        .insert(s.closeSubmissions)
+        .values({ id: randomUUID(), companyId, userId: ctx.userId, key, closeDate: form.date })
+        .onConflictDoNothing()
+        .returning({ id: s.closeSubmissions.id });
+      if (claimed.length === 0) return { ok: true, duplicate: true };
+    }
 
     // The receipt is used only once the form is valid, in this transaction: a save that is rolled
     // back (a return photo gone) leaves it unused. A miss is silent; the close is then `manual`.

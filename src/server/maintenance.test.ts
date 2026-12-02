@@ -58,6 +58,10 @@ async function seedRows() {
   await db.insert(s.assistantMessages).values([message("m-old", ago(31 * DAY)), message("m-new", ago(DAY))]);
   await db.insert(s.aiUsage).values([usageRow("u-old", ago(91 * DAY)), usageRow("u-new", ago(DAY))]);
   await db.insert(s.aiCounters).values([counter("2026-11-10", ago(4 * DAY)), counter("2026-11-13", ago(DAY))]);
+  await db.insert(s.closeSubmissions).values([
+    { id: "k-old", companyId: "demo-co", userId: "ahmed", key: "old-key-0123456789", closeDate: "2026-10-01", createdAt: ago(31 * DAY) },
+    { id: "k-new", companyId: "demo-co", userId: "ahmed", key: "new-key-0123456789", closeDate: "2026-11-13", createdAt: ago(DAY) },
+  ]);
   // A receipt made 48 h ago expires 24 h ago (the rule is `expires_at <= now - 24 h`; R59), and it points at the old file.
   await db.insert(s.aiDrafts).values([
     { id: "d-old", companyId: "demo-co", userId: "ahmed", date: "2026-11-12", source: "photo", fileId: ID("a"), createdAt: ago(48 * HOUR), expiresAt: ago(24 * HOUR) },
@@ -71,11 +75,12 @@ describe("runMaintenance", () => {
   it("deletes what retention says, returns one count per sweep and keeps the rest", async () => {
     await seedRows();
     const result = await runMaintenance(db, NOW, { store, force: true });
-    expect(result).toEqual({ files: 1, messages: 1, usage: 1, drafts: 1, counters: 1 });
+    expect(result).toEqual({ files: 1, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1 });
     expect(await ids(db.select({ id: s.files.id }).from(s.files))).toEqual([ID("b")]);
     expect(await ids(db.select({ id: s.assistantMessages.id }).from(s.assistantMessages))).toEqual(["m-new"]);
     expect(await ids(db.select({ id: s.aiUsage.id }).from(s.aiUsage))).toEqual(["u-new"]);
     expect(await ids(db.select({ id: s.aiDrafts.id }).from(s.aiDrafts))).toEqual(["d-new"]);
+    expect(await ids(db.select({ id: s.closeSubmissions.id }).from(s.closeSubmissions))).toEqual(["k-new"]);
     expect((await db.select({ bucket: s.aiCounters.bucket }).from(s.aiCounters)).map((r) => r.bucket)).toEqual(["2026-11-13"]);
     expect(removed).toEqual([`demo-co/ahmed/2026-11-12/report-${ID("a")}.jpg`]);
   });
@@ -93,7 +98,7 @@ describe("runMaintenance", () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const result = await runMaintenance(db, NOW, { store: broken, force: true });
-      expect(result).toEqual({ files: 0, messages: 1, usage: 1, drafts: 1, counters: 1 });
+      expect(result).toEqual({ files: 0, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1 });
     } finally {
       quiet.mockRestore();
     }
@@ -111,7 +116,7 @@ describe("runMaintenance", () => {
     delete process.env.SUPABASE_URL;
     try {
       const result = await runMaintenance(db, NOW, { force: true });
-      expect(result).toEqual({ files: 0, messages: 1, usage: 1, drafts: 1, counters: 1 });
+      expect(result).toEqual({ files: 0, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1 });
     } finally {
       quiet.mockRestore();
       if (saved.driver === undefined) delete process.env.STORAGE_DRIVER;
@@ -133,11 +138,11 @@ describe("runMaintenance", () => {
   it("without force: a second call within 10 minutes does nothing, one after 10 minutes runs", async () => {
     await seedRows();
     const first = await runMaintenance(db, NOW, { store });
-    expect(first).toEqual({ files: 1, messages: 1, usage: 1, drafts: 1, counters: 1 });
+    expect(first).toEqual({ files: 1, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1 });
     // new work arrives; a call 5 minutes later is skipped
     await db.insert(s.aiUsage).values(usageRow("u-old-2", ago(91 * DAY)));
     const five = await runMaintenance(db, new Date(NOW.getTime() + 5 * 60_000), { store });
-    expect(five).toEqual({ files: 0, messages: 0, usage: 0, drafts: 0, counters: 0 });
+    expect(five).toEqual({ files: 0, messages: 0, usage: 0, drafts: 0, counters: 0, submissions: 0 });
     expect(await ids(db.select({ id: s.aiUsage.id }).from(s.aiUsage))).toContain("u-old-2");
     const later = await runMaintenance(db, new Date(NOW.getTime() + MAINTENANCE_INTERVAL_MS), { store });
     expect(later.usage).toBe(1);

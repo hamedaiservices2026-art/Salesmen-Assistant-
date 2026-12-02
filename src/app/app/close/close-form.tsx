@@ -2,7 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { CloudOff, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { applyRead, clearReading, restoreSession, toStored, type DraftRead, type SessionState } from "@/domain/ai/draft-session";
 import { fieldReview, reviewState } from "@/domain/ai/review";
@@ -20,6 +21,17 @@ import { ReportRows } from "@/ui/components/ReportRows";
 import { saveCloseAction, type CloseState } from "./actions";
 import { CloseMethods, type AiStatus } from "./close-methods";
 import { clearDraft, loadDraft, saveDraft } from "@/ui/draft-store";
+import { queuedReturns, queuedValues, type QueuedClose } from "@/domain/offline/queue";
+import { setMeta } from "@/ui/offline-store";
+import { isOffline, loadQueued, queueManualClose, removeQueued } from "@/ui/offline-queue";
+
+/** The close form's layout kept on the phone (no figures), so the offline page can show it without signal. */
+export type OfflineTemplate = {
+  v: 1;
+  timeZone: string;
+  lines: Pick<FormItem, "name" | "label" | "unitLabel" | "mode" | "collection" | "group" | "sizeLabel">[];
+  currencyLabel: string;
+};
 
 export type FormItem = {
   name: string;
@@ -74,6 +86,9 @@ export function CloseForm({
   userKey,
   contextKey,
   pastSellingDays,
+  base,
+  timeZone,
+  queuedId,
 }: {
   date: string;
   lineItems: FormItem[];
@@ -91,9 +106,32 @@ export function CloseForm({
   contextKey: string;
   /** Past selling days a report's date may point to ("open that day's close"). */
   pastSellingDays: string[];
+  /** The `updated_at` of the day's close as this page shows it (null: none): sent with a close queued on the phone. */
+  base: string | null;
+  /** The company's time zone: the offline page works out "today" with it. */
+  timeZone: string;
+  /** A close or photos kept on the phone (plan 4 C2) to open on this screen. */
+  queuedId: string | null;
 }) {
   const t = useTranslations("close");
-  const [state, action, pending] = useActionState<CloseState, FormData>(saveCloseAction, { errors: {} });
+  const tOff = useTranslations("offline");
+  // With no signal the close is kept on the phone and sent later (plan 4 C2); the server checks it then.
+  const [state, action, pending] = useActionState<CloseState, FormData>(async (prev, data) => {
+    const keep = async (): Promise<CloseState> => {
+      const r = await queueManualClose({ userKey, date, base, data });
+      return r === "ok" ? { errors: {}, queued: true } : { errors: { queue: r } };
+    };
+    if (isOffline()) return keep();
+    try {
+      return await saveCloseAction(prev, data);
+    } catch (e) {
+      // The request never reached the server (the signal dropped on the way).
+      if (isOffline() || e instanceof TypeError) return keep();
+      throw e;
+    }
+  }, { errors: {} });
+  // The queued close opened on this screen (needs the rep's check, or photos to read).
+  const [queued, setQueued] = useState<QueuedClose | null>(null);
   const [rows, setRows] = useState(initialReturns);
   // Photos still uploading, per return row: the close waits for them (a confirm now would drop them; R71).
   const [busy, setBusy] = useState<Record<number, number>>({});
@@ -131,8 +169,42 @@ export function CloseForm({
     if (!state.saved) return;
     const storage = sessionStore();
     if (storage) clearDraft(storage, userKey, date);
+    // The phone's copy it came from is done with too.
+    if (queued) void removeQueued(queued.id);
     router.push("/app");
-  }, [state, userKey, date, router]);
+  }, [state, userKey, date, router, queued]);
+
+  // The form's layout (labels and units, no figures) for the offline page.
+  useEffect(() => {
+    const template: OfflineTemplate = {
+      v: 1,
+      timeZone,
+      currencyLabel,
+      lines: lineItems.filter((it) => !it.derived).map((it) => ({ name: it.name, label: it.label, unitLabel: it.unitLabel, mode: it.mode, collection: it.collection, group: it.group, sizeLabel: it.sizeLabel })),
+    };
+    void setMeta(`template:${userKey}`, template);
+  }, [userKey, timeZone, currencyLabel, lineItems]);
+
+  // A queued typed close opened for a check: its figures fill the form (the rep confirms them).
+  useEffect(() => {
+    if (!queuedId) return;
+    let live = true;
+    void loadQueued(queuedId, userKey).then((item) => {
+      if (!live || !item || item.date !== date) return;
+      setQueued(item);
+      if (item.kind !== "manual") return;
+      const filled = queuedValues(item.fields);
+      for (const k of Object.keys(filled)) touched.current.add(k);
+      setSession((st) => ({ ...st, values: { ...st.values, ...filled } }));
+      const back = queuedReturns(item.fields);
+      if (back.length > 0) setRows(back.map((r, key) => ({ key, ...r })));
+    });
+    return () => {
+      live = false;
+    };
+    // Once, on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const lines = lineItems.flatMap((it) => (it.line ? [{ ...it.line, field: it.name, optional: it.optional === true, adminAmount: it.adminAmount, derived: it.derived !== undefined }] : []));
   const photoLines: MatchLine[] = lineItems.flatMap((it) =>
@@ -215,6 +287,7 @@ export function CloseForm({
     if (editedNow.has(name)) return undefined;
     const code = state.errors[name];
     if (!code) return undefined;
+    if (name === "queue") return tOff(code === "full" ? "queueFull" : "queueStorage");
     // Photo problems have their own copy (a return's photos field, or one photo by id).
     return name.startsWith("photo.") || name.endsWith(".photos") ? t(`photo.errors.${code}` as never) : t(`errors.${code}` as never);
   };
@@ -264,7 +337,7 @@ export function CloseForm({
   const dateMismatch = review?.dateMismatch === true;
   const { pending: toCheck, canConfirm: reviewed } = reviewState({ ...reviewInput, dateMismatch, dateAcknowledged: review !== null && dateOkFor === review.draftId });
   // A read in flight or a saved close holds the confirm button too.
-  const canConfirm = reviewed && !reading && !state.saved;
+  const canConfirm = reviewed && !reading && !state.saved && !state.queued;
 
   function acknowledge(name: string) {
     focusNext.current = true;
@@ -317,8 +390,48 @@ export function CloseForm({
 
   return (
     <>
-      <CloseMethods date={date} vision={vision} stt={stt} noticeVersion={noticeVersion} photoLines={photoLines} onRead={apply} onBusy={setReading} />
+      <CloseMethods
+        date={date}
+        vision={vision}
+        stt={stt}
+        noticeVersion={noticeVersion}
+        photoLines={photoLines}
+        onRead={apply}
+        onBusy={setReading}
+        userKey={userKey}
+        queuedPhotos={queued?.kind === "photos" ? queued : null}
+        onDiscardQueued={() => {
+          if (queued) void removeQueued(queued.id);
+          setQueued(null);
+        }}
+      />
       <main className="flex flex-1 flex-col gap-3 px-5 pb-4 pt-3">
+        {state.queued && (
+          <div role="status" data-testid="close-queued" className="flex flex-col gap-2 rounded-[14px] border border-brand bg-brand-tint px-4 py-3">
+            <p className="m-0 flex items-center gap-2 text-[14.5px] font-bold text-brand">
+              <CloudOff aria-hidden="true" size={20} strokeWidth={2} className="shrink-0" />
+              {tOff("queued")}
+            </p>
+            <Link href="/app" className="flex min-h-11 items-center text-[14px] font-semibold text-brand underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              {tOff("queuedHome")}
+            </Link>
+          </div>
+        )}
+        {queued?.kind === "manual" && !state.queued && (
+          <div role="status" data-testid="close-from-queue" className="flex flex-col gap-2 rounded-[14px] border border-line bg-brand-tint px-4 py-3 text-[13.5px]">
+            <p className="m-0 font-semibold">{queued.errors.stale ? tOff("fromQueueStale") : tOff("fromQueue")}</p>
+            <button
+              type="button"
+              onClick={() => {
+                // A full reload, so the form starts again from the server's figures.
+                void removeQueued(queued.id).then(() => window.location.replace(new URL(`/app/close?date=${encodeURIComponent(date)}`, window.location.href).href));
+              }}
+              className="inline-flex min-h-11 w-fit items-center rounded-[10px] border border-line bg-white px-4 text-[14px] font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              {tOff("discard")}
+            </button>
+          </div>
+        )}
         {review && (
           <DraftBanner
             source={review.draft.source}
@@ -378,7 +491,7 @@ export function CloseForm({
           {openErrors.length > 0 && (
             <p role="alert" className="m-0 flex items-center gap-2 rounded-xl bg-alert-tint px-3.5 py-2.5 text-[13.5px] font-bold text-alert">
               <TriangleAlert aria-hidden="true" size={18} strokeWidth={2.2} className="shrink-0" />
-              {err("date") ?? t("fixErrors")}
+              {err("queue") ?? err("date") ?? t("fixErrors")}
             </p>
           )}
 

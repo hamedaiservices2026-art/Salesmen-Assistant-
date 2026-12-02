@@ -232,3 +232,18 @@ describe("migration 0022 unmatched items", () => {
     await expect(db.execute(sql`insert into ai_unmatched_items (id, company_id, name_key, name) values ('u2', 'c1', 'شيبسي', 'x')`)).rejects.toThrow();
   });
 });
+
+describe("migration 0023 close submissions", () => {
+  it("only adds the keys table (existing closes untouched), one row per user and key", async () => {
+    const db = await createTestDbAt("0022_unmatched_items");
+    await db.execute(sql`insert into companies (id, name, selling_weekdays) values ('c1', 'Co', '{6,0,1,2,3,4}')`);
+    await db.execute(sql`insert into users (id, company_id, role, name, login) values ('u1', 'c1', 'rep', 'Rep', 'rep1'), ('u2', 'c1', 'rep', 'Rep 2', 'rep2')`);
+    await db.execute(sql`insert into daily_closes (id, company_id, user_id, date, status) values ('d1', 'c1', 'u1', '2026-11-12', 'confirmed')`);
+    await migrateRest(db);
+    const closes = (await db.execute(sql`select id, status from daily_closes`)) as unknown as { rows: unknown[] };
+    expect(closes.rows).toEqual([{ id: "d1", status: "confirmed" }]);
+    await db.execute(sql`insert into close_submissions (id, company_id, user_id, key, close_date) values ('k1', 'c1', 'u1', 'key-0123456789abcdef', '2026-11-12')`);
+    await db.execute(sql`insert into close_submissions (id, company_id, user_id, key, close_date) values ('k2', 'c1', 'u2', 'key-0123456789abcdef', '2026-11-12')`);
+    await expect(db.execute(sql`insert into close_submissions (id, company_id, user_id, key, close_date) values ('k3', 'c1', 'u1', 'key-0123456789abcdef', '2026-11-13')`)).rejects.toThrow();
+  });
+});

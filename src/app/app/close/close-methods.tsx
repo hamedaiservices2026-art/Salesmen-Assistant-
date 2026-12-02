@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Camera, Images, LoaderCircle, Mic, Pencil, ScanText, X } from "lucide-react";
+import { Camera, CloudOff, Images, LoaderCircle, Mic, Pencil, ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { DraftRead } from "@/domain/ai/draft-session";
 import type { CloseDraft } from "@/domain/ai/draft";
@@ -14,6 +14,8 @@ import { VoiceRecorder } from "@/ui/components/VoiceRecorder";
 import { readErrorKey, readFromAi, type CutReason, type ReadKind } from "@/ui/ai-client";
 import { downscalePhoto } from "@/ui/photo-client";
 import { westernDigits } from "@/domain/digits";
+import type { QueuedClose } from "@/domain/offline/queue";
+import { isOffline, queuePhotos } from "@/ui/offline-queue";
 
 export type AiStatus = { available: boolean; reason: AiUnavailableReason | null };
 
@@ -44,6 +46,9 @@ export function CloseMethods({
   photoLines,
   onRead,
   onBusy,
+  userKey,
+  queuedPhotos,
+  onDiscardQueued,
 }: {
   date: string;
   vision: AiStatus;
@@ -54,8 +59,27 @@ export function CloseMethods({
   onRead: (read: DraftRead) => void;
   /** Whether a read is in flight (the form holds its confirm button meanwhile). */
   onBusy?: (reading: boolean) => void;
+  /** The signed-in rep's hash: photos taken with no signal are kept on the phone under it (plan 4 C2). */
+  userKey: string;
+  /** Report photos kept on the phone, opened here to be read now (the rep taps Read himself). */
+  queuedPhotos: QueuedClose | null;
+  onDiscardQueued: () => void;
 }) {
   const t = useTranslations("close");
+  const tOff = useTranslations("offline");
+  // No signal: the tray's button keeps the photos on the phone instead of reading them.
+  const [offline, setOffline] = useState(false);
+  const [offlineNote, setOfflineNote] = useState<"saved" | "too_large" | "storage" | "full" | null>(null);
+  useEffect(() => {
+    const update = () => setOffline(isOffline());
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
   const tRoot = useTranslations();
   const [mode, setMode] = useState<Mode>("type");
   const [busy, setBusy] = useState<ReadKind | null>(null);
@@ -237,9 +261,47 @@ export function CloseMethods({
     setPhotoNote(null);
   }
 
+  // Photos kept on the phone go into the tray; reading them waits for the rep's tap (the draft is
+  // then checked and confirmed like any other).
+  useEffect(() => {
+    if (!queuedPhotos) return;
+    const files = queuedPhotos.photos
+      .filter((p): p is Blob => p instanceof Blob)
+      .map((b, i) => new File([b], `photo-${i + 1}.jpg`, { type: b.type || "image/jpeg" }));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the photos come from the phone's storage after mount.
+    setMode("photo");
+    addToTray(files);
+    // Only when another queued item is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedPhotos?.id]);
+
+  /** No signal: the tray's photos (downscaled) are kept on the phone to be read later. */
+  async function keepPhotos(files: File[]) {
+    const photos: Blob[] = [];
+    for (const f of files) {
+      try {
+        photos.push(await downscalePhoto(f));
+      } catch {
+        // an unreadable file is left out, as when reading
+      }
+    }
+    if (photos.length === 0) return;
+    const r = await queuePhotos({ userKey, date, photos });
+    if (r === "ok") {
+      for (const p of trayRef.current) URL.revokeObjectURL(p.url);
+      setTray([]);
+      setOfflineNote("saved");
+    } else setOfflineNote(r === "too_many" ? "too_large" : r);
+  }
+
   function analyse() {
     const files = trayRef.current.map((p) => p.file);
     if (files.length === 0) return;
+    if (isOffline()) {
+      void keepPhotos(files);
+      return;
+    }
+    setOfflineNote(null);
     for (const p of trayRef.current) URL.revokeObjectURL(p.url);
     setTray([]);
     void sendPhotos(files);
@@ -349,14 +411,27 @@ export function CloseMethods({
               </ul>
               <p className="m-0 text-[13px] text-ink-2">{t("tray.count", { n: tray.length, max: MAX_PHOTOS })}</p>
               <button type="button" onClick={analyse} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-[15px] font-bold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
-                <ScanText aria-hidden="true" size={20} strokeWidth={2} />
-                {t("tray.analyse", { n: tray.length })}
+                {offline ? <CloudOff aria-hidden="true" size={20} strokeWidth={2} /> : <ScanText aria-hidden="true" size={20} strokeWidth={2} />}
+                {offline ? tOff("savePhotos") : t("tray.analyse", { n: tray.length })}
               </button>
             </>
           )}
         </section>
       )}
 
+      {queuedPhotos && (
+        <div role="status" data-testid="photos-from-queue" className="flex flex-col gap-2 rounded-xl border border-line bg-brand-tint px-3.5 py-2.5 text-[13.5px] font-semibold">
+          <p className="m-0">{tOff("photosFromQueue")}</p>
+          <button type="button" onClick={onDiscardQueued} className="inline-flex min-h-11 w-fit items-center rounded-[10px] border border-line bg-white px-4 text-[14px] font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+            {tOff("discard")}
+          </button>
+        </div>
+      )}
+      {offlineNote && (
+        <p role="status" data-testid="photos-kept" className={`m-0 rounded-xl px-3.5 py-2.5 text-[13.5px] font-semibold ${offlineNote === "saved" ? "bg-brand-tint text-brand" : "bg-alert-tint text-alert"}`}>
+          {tOff(offlineNote === "saved" ? "photosSaved" : offlineNote === "too_large" ? "photosTooLarge" : offlineNote === "full" ? "queueFull" : "queueStorage")}
+        </p>
+      )}
       <AiUnavailable reason={unavailable} />
       {vision.available && mode !== "voice" && <p className="m-0 text-[13px] text-ink-2">{t("photoHint")}</p>}
       {photoNote && (

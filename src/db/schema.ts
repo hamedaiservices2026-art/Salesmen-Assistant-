@@ -634,3 +634,24 @@ export const setupAttempts = pgTable(
   },
   (t) => [check("setup_attempts_single_row", sql`${t.id} = 1`)],
 );
+
+/**
+ * One row per close the rep's phone sent with a client-generated key (plan 4 C2, offline close):
+ * a retry of the same key, after a lost answer or from both the page and the service worker, is
+ * recognised and never applied twice. Written in the close's own transaction, only once the close
+ * passed validation. Holds the key and the day only; no figures.
+ */
+export const closeSubmissions = pgTable(
+  "close_submissions",
+  {
+    id: id(),
+    companyId: companyId(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    key: text("key").notNull(),
+    closeDate: date("close_date", { mode: "string" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("close_submissions_user_key").on(t.userId, t.key), index("close_submissions_created").on(t.createdAt)],
+);

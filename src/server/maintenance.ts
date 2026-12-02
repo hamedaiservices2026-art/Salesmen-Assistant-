@@ -5,6 +5,7 @@ import { sweepUsage } from "@/server/ai/usage";
 import { sweepMessages } from "@/server/assistant/conversation";
 import { sweepFiles } from "@/server/files/files";
 import { getFileStore, type FileStore } from "@/server/files/store";
+import { sweepSubmissions } from "@/server/repos/close-submissions";
 
 /** Least time between two runs started by one server instance (R59). */
 export const MAINTENANCE_INTERVAL_MS = 10 * 60_000;
@@ -14,9 +15,9 @@ const MAX_BATCHES = 5;
 const ROW_BATCH = 1000;
 const FILE_BATCH = 50;
 
-export type MaintenanceResult = { files: number; messages: number; usage: number; drafts: number; counters: number };
+export type MaintenanceResult = { files: number; messages: number; usage: number; drafts: number; counters: number; submissions: number };
 
-const NOTHING: MaintenanceResult = { files: 0, messages: 0, usage: 0, drafts: 0, counters: 0 };
+const NOTHING: MaintenanceResult = { files: 0, messages: 0, usage: 0, drafts: 0, counters: 0, submissions: 0 };
 
 let lastRunAt: number | null = null;
 
@@ -47,7 +48,7 @@ async function drain(name: string, sweep: () => Promise<number>, batch: number):
 /**
  * Clears what retention says is due, across companies (system maintenance, no rep data is read):
  * expired draft receipts first, then photos (a receipt never blocks a photo row; R28), then old
- * conversations, usage rows and counters. Each sweep is bounded, isolated from the others (a
+ * conversations, usage rows, counters and old close submission keys. Each sweep is bounded, isolated from the others (a
  * failure counts what it had deleted, usually 0) and returns the rows it deleted.
  *
  * A server instance runs it at most once per 10 minutes: a call inside that time does nothing and
@@ -68,5 +69,6 @@ export async function runMaintenance(db: Db, now: Date, deps: { store?: FileStor
   const messages = await drain("messages", () => sweepMessages(db, now), ROW_BATCH);
   const usage = await drain("usage", () => sweepUsage(db, now), ROW_BATCH);
   const counters = await drain("counters", () => sweepCounters(db, now), ROW_BATCH);
-  return { files, messages, usage, drafts, counters };
+  const submissions = await drain("submissions", () => sweepSubmissions(db, now), ROW_BATCH);
+  return { files, messages, usage, drafts, counters, submissions };
 }

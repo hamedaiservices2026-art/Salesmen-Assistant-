@@ -489,6 +489,23 @@
       "title": "App on your phone",
       "link": "Install the app",
       "hint": "Short steps for iPhone and Android"
+    },
+    "notifications": {
+      "title": "Notifications",
+      "toggle": "Notifications on this phone",
+      "on": "On",
+      "off": "Off",
+      "hint": "The phone asks for your permission when you turn them on.",
+      "unsupported": "This browser cannot show notifications from the app.",
+      "iphone": "On iPhone, notifications work only after you add the app to the Home Screen (iOS 16.4 or later). Open it from the Home Screen icon, then turn them on here.",
+      "iphoneLink": "How to add it to the Home Screen",
+      "denied": "Notifications are blocked for this app. Allow them in the phone's settings for this site, then try again.",
+      "failed": "Could not turn notifications on. Try again.",
+      "types": "What to send",
+      "closeReminder": "Reminder to close the day",
+      "teamAlert": "Reps who have not closed",
+      "morningBrief": "Morning brief",
+      "saved": "Saved"
     }
   },
   "currency": {
@@ -1739,5 +1756,55 @@
     "installed": "The app is installed on this phone and you opened it from there.",
     "pageTitle": "Install the app",
     "note": "If you cannot find the option, make sure the page is open in Safari on iPhone or Chrome on Android."
+  },
+  "offline": {
+    "waiting": "{n, plural, one {Waiting to send (#)} other {Waiting to send (#)}}",
+    "waitingSub": "Saved on this phone. It is sent by itself when you have signal.",
+    "sending": "Sending…",
+    "sent": "Sent: {dates}",
+    "attention": "The close of {date} needs your check",
+    "attentionOpen": "Open it",
+    "photosWaiting": "Photos of {date} are waiting to be read",
+    "photosOpen": "Read them now",
+    "queued": "Saved on this phone. It will be sent when you have signal.",
+    "queuedHome": "Back to home",
+    "queueFull": "The phone already holds too many unsent closes. Connect to send them first.",
+    "queueStorage": "This phone could not save the close (storage is full or blocked). Try again with signal.",
+    "noSignal": "No signal",
+    "noSignalSub": "You can still fill today's close. It is kept on this phone and sent when the signal returns.",
+    "noTemplate": "Open the close screen once with signal, then you can fill it here without signal.",
+    "pageTitle": "Close without signal",
+    "save": "Save on this phone",
+    "savePhotos": "Save the photos to read later",
+    "photosSaved": "Photos saved on this phone. When you have signal, open them from the notice at the top and tap Read.",
+    "photosTooLarge": "These photos are too large to keep on the phone. Take fewer, or wait for signal.",
+    "fromQueue": "Your figures from the phone are filled in below. Check them and confirm the day.",
+    "fromQueueStale": "This day was changed after you filled it on the phone. The phone's figures are filled in below: check them against what you know and confirm, or drop them.",
+    "photosFromQueue": "These photos were taken without signal. Tap Read to send them, then check the figures.",
+    "discard": "Drop the phone's copy",
+    "retry": "Try sending now",
+    "reasons": {
+      "stale": "the day was changed since",
+      "date": "the date cannot be closed",
+      "other": "some figures need a look"
+    }
+  },
+  "push": {
+    "morningBrief": {
+      "title": "Good morning",
+      "body": "Today's plan is ready. Open the app to see what you need today."
+    },
+    "closeMissed": {
+      "title": "A day is not closed",
+      "body": "The last selling day has no close yet. Record it now."
+    },
+    "teamAlert": {
+      "title": "Team: closes missing",
+      "body": "Some of your reps did not close the last selling day."
+    },
+    "closeReminder": {
+      "title": "Close the day",
+      "body": "Today's close is not recorded yet."
+    }
   }
 }

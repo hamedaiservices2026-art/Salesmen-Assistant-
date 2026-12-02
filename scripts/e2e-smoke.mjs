@@ -94,7 +94,7 @@ async function main() {
   const seedOut = run("pnpm", ["db:seed"], env);
   const invites = [...seedOut.matchAll(/\/invite\/\S+/g)].map((m) => m[0]);
   if (invites.length < 2) fail(`expected two invite paths in seed output, found: ${seedOut}`);
-  const [ahmedInvite, otherInvite] = invites;
+  const [ahmedInvite, otherInvite, samiInvite] = invites;
 
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -213,6 +213,29 @@ async function main() {
   has("home marks today's close as recorded", text, "قفلة النهارده اتسجّلت");
   await page.goto(`${base}/app/history/2026-11`, { waitUntil: "load" });
   has("the day's history says the money is not entered (a note, not an error)", await body(page), "الفلوس ما اتسجّلتش");
+
+  // The supervisor's today board (plan 4 D1): Sami sees who closed today, against today's need.
+  const samiCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const sami = await samiCtx.newPage();
+  await acceptInvite(sami, samiInvite);
+  await sami.goto(`${base}/app/team`, { waitUntil: "load" });
+  has("the board counts who closed today", await sami.getByTestId("board-summary").innerText(), "1 من 2 قفلوا النهارده");
+  const order = await sami.getByTestId("board-rep").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-rep")}:${e.getAttribute("data-closed")}`));
+  check("who has not closed comes first; only his own reps are listed", order.join(",") === "khaled:no,ahmed:yes", "khaled:no,ahmed:yes", order.join(","));
+  const ahmedCard = await sami.locator('[data-rep="ahmed"]').innerText();
+  has("Ahmed is closed today", ahmedCard, "قفل النهارده");
+  hasToken("with today's beverages (130)", ahmedCard, "130");
+  has("against what today needed (124)", ahmedCard, "المطلوب النهارده 124");
+  has("and the month against the pace", ahmedCard, "الشهر 1,270 من 3,000");
+  has("a day closed with sales only is a neutral note", ahmedCard, "يوم واحد اتقفل بالمبيعات بس");
+  const khaledCard = await sami.locator('[data-rep="khaled"]').innerText();
+  has("Khaled has not closed yet", khaledCard, "لسه ما قفلش");
+  has("with his last close", khaledCard, "آخر قفلة: 12 نوفمبر");
+  await sami.locator('[data-rep="ahmed"] a[href="/app/statement?rep=ahmed"]').click();
+  await sami.waitForURL(/\/app\/statement\?rep=ahmed/, { timeout: 15000 }).catch(() => {});
+  has("tapping a rep opens his monthly statement", await body(sami), "أحمد · نوفمبر 2026");
+  check("which is read only (no form to change it)", (await sami.locator("main form input[name^='line.']").count()) === 0, "no inputs", "inputs");
+  await samiCtx.close();
 
   // The money, added later to the same day.
   await page.goto(`${base}/app/close`, { waitUntil: "load" });
@@ -388,6 +411,112 @@ async function main() {
   const policy = (r, name) => r.headers.filter(([k]) => k === name).map(([, v]) => v);
   check("next.config gives /files the strict CSP", JSON.stringify(policy(malformed, "content-security-policy")) === JSON.stringify(["default-src 'none'; frame-ancestors 'none'; sandbox"]), "[\"default-src 'none'; frame-ancestors 'none'; sandbox\"]", JSON.stringify(policy(malformed, "content-security-policy")));
   check("next.config gives /files no-referrer", JSON.stringify(policy(malformed, "referrer-policy")) === JSON.stringify(["no-referrer"]), '["no-referrer"]', JSON.stringify(policy(malformed, "referrer-policy")));
+
+  // Offline close (plan 4 C2): queued on the phone with no signal, sent once when it returns.
+  await page.goto(`${base}/app/close`, { waitUntil: "load" });
+  // The service worker takes control (it caches only the offline page and static files).
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await page.reload({ waitUntil: "load" });
+  check("the service worker controls the app", await page.evaluate(() => navigator.serviceWorker.controller !== null), "a controller", "none");
+  const cached = await page.evaluate(async () => {
+    const out = [];
+    for (const name of await caches.keys()) for (const r of await (await caches.open(name)).keys()) out.push(new URL(r.url).pathname);
+    return { names: await caches.keys(), paths: out };
+  });
+  check("its cache is versioned by build", cached.names.length === 1 && /^sa-shell-/.test(cached.names[0]), "one sa-shell-<build> cache", JSON.stringify(cached.names));
+  check("it caches the offline page and static files only (no signed-in page, no photo)", cached.paths.includes("/offline") && cached.paths.every((p) => p === "/offline" || p.startsWith("/_next/static/") || p.startsWith("/icons/")), "/offline + static", JSON.stringify(cached.paths).slice(0, 300));
+  await ctx.setOffline(true);
+  await page.fill('input[name="line.bev"]', "135");
+  await page.click('button[type="submit"]');
+  await page.getByTestId("close-queued").waitFor({ timeout: 15000 });
+  has("with no signal the close is kept on the phone", await page.getByTestId("close-queued").innerText(), "اتسجلت على الموبايل ده");
+  await page.getByTestId("offline-waiting").waitFor({ timeout: 15000 });
+  has("the banner says one close waits to be sent", await page.getByTestId("offline-waiting").innerText(), "مستني يتبعت (1)");
+  // Opening the app with no signal shows the offline page from the service worker.
+  await page.goto(`${base}/app`, { waitUntil: "load" });
+  await page.getByTestId("offline-waiting").waitFor({ timeout: 15000 }).catch(() => {});
+  const offText = await body(page);
+  has("with no signal /app opens the offline page", offText, "قفلة من غير شبكة");
+  has("which still shows the waiting close", offText, "مستني يتبعت (1)");
+  hasNoToken("and none of the rep's figures from the server", offText, "1,270");
+  await page.fill('input[name="line.bev"]', "5");
+  await page.fill('input[name="line.food"]', "1");
+  await page.locator('form button[type="submit"]').click();
+  await page.getByTestId("offline-saved").waitFor({ timeout: 15000 });
+  has("the offline page keeps a close too", await page.getByTestId("offline-waiting").innerText(), "مستني يتبعت (2)");
+  const queuedItems = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const req = indexedDB.open("sa-offline", 1);
+        req.onsuccess = () => {
+          const all = req.result.transaction("queue").objectStore("queue").getAll();
+          all.onsuccess = () => resolve(all.result);
+        };
+      }),
+  );
+  const first = queuedItems.find((i) => i.date === "2026-11-14");
+  check("the phone keeps only the typed fields, the day and the version seen", first && first.kind === "manual" && first.fields.some(([k, v]) => k === "line.bev" && v === "135") && typeof first.base === "string" && !first.fields.some(([k]) => k === "draftId"), "manual item", JSON.stringify(first).slice(0, 300));
+  await ctx.setOffline(false);
+  await page.goto(`${base}/app`, { waitUntil: "load" });
+  await page.getByTestId("offline-attention").waitFor({ timeout: 20000 });
+  await page.getByTestId("offline-sent").waitFor({ timeout: 20000 });
+  // The banner refreshes the page's figures once something was sent.
+  await page.waitForFunction(() => document.body.innerText.includes("1,275"), null, { timeout: 15000 }).catch(() => {});
+  text = await body(page);
+  has("back online, home shows the queued figure (1,275)", text, "1,275");
+  has("a close dated by the phone's clock is checked on the server and comes back for the rep", await page.getByTestId("offline-attention").innerText(), "التاريخ ده ما ينفعش يتقفل");
+  check("nothing waits any more", (await page.getByTestId("offline-waiting").count()) === 0, "no waiting line", await page.getByTestId("offline-waiting").count());
+  const again = await page.evaluate(async (item) => {
+    const res = await fetch("/app/close/sync", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "close-queue" }, body: JSON.stringify({ key: item.id, userKey: item.userKey, base: item.base, fields: item.fields }) });
+    return { status: res.status, body: await res.json() };
+  }, first);
+  check("the same close sent again is recognised and not applied twice", again.status === 200 && again.body.result === "duplicate", "duplicate", JSON.stringify(again));
+  await page.locator('[data-testid="offline-attention"] button').click();
+  await page.waitForTimeout(300);
+  check("the rep can drop the refused copy", (await page.getByTestId("offline-attention").count()) === 0, "gone", "still shown");
+
+  // A day changed elsewhere after the phone saw it: the server's close wins, the rep checks his copy.
+  await page.goto(`${base}/app/close?date=2026-11-12`, { waitUntil: "load" });
+  await ctx.setOffline(true);
+  await page.fill('input[name="line.bev"]', "107");
+  await page.click('button[type="submit"]');
+  await page.getByTestId("close-queued").waitFor({ timeout: 15000 });
+  const elsewhere = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await elsewhere.addCookies(await ctx.cookies());
+  const ep = await elsewhere.newPage();
+  await ep.goto(`${base}/app/close?date=2026-11-12`, { waitUntil: "load" });
+  await ep.fill('input[name="line.bev"]', "108");
+  await Promise.all([ep.waitForURL(/\/app$/, { timeout: 15000 }).catch(() => {}), ep.click('button[type="submit"]')]);
+  await elsewhere.close();
+  await ctx.setOffline(false);
+  await page.goto(`${base}/app`, { waitUntil: "load" });
+  await page.getByTestId("offline-attention").waitFor({ timeout: 20000 });
+  has("the stale copy needs the rep's check", await page.getByTestId("offline-attention").innerText(), "اليوم اتعدّل بعدها");
+  await page.goto(`${base}/app/history/2026-11`, { waitUntil: "load" });
+  hasToken("the server kept the newer figure (108)", await body(page), "108");
+  await page.goto(`${base}/app`, { waitUntil: "load" });
+  await page.locator('[data-testid="offline-attention"] a').click();
+  await page.getByTestId("close-from-queue").waitFor({ timeout: 15000 });
+  check("opening it fills the form with the phone's figure", (await page.locator('input[name="line.bev"]').inputValue()) === "107", "107", await page.locator('input[name="line.bev"]').inputValue());
+  await Promise.all([page.waitForURL(/\/app$/, { timeout: 15000 }).catch(() => {}), page.click('button[type="submit"]')]);
+  await page.waitForLoadState("load");
+  await page.waitForTimeout(300);
+  check("confirming it saves and clears it from the phone", path(page) === "/app" && (await page.getByTestId("offline-banner").count()) === 0, "/app without the banner", page.url());
+  await page.goto(`${base}/app/history/2026-11`, { waitUntil: "load" });
+  hasToken("the rep's checked figure is saved (107)", await body(page), "107");
+  // Signing out clears the phone's offline storage.
+  await page.goto(`${base}/app/close`, { waitUntil: "load" });
+  await ctx.setOffline(true);
+  await page.fill('input[name="line.bev"]', "136");
+  await page.click('button[type="submit"]');
+  await page.getByTestId("close-queued").waitFor({ timeout: 15000 });
+  // Signed out with signal: the database (queue, session note, form layout) goes with the session.
+  await ctx.setOffline(false);
+  await page.goto(`${base}/app/settings`, { waitUntil: "load" });
+  await page.locator("form button", { hasText: "تسجيل الخروج" }).click();
+  await page.waitForURL(/\/signin/, { timeout: 15000 }).catch(() => {});
+  const left = await page.evaluate(() => indexedDB.databases().then((dbs) => dbs.map((d) => d.name)));
+  check("signing out deletes the offline database", !left.includes("sa-offline"), "no sa-offline", JSON.stringify(left));
 }
 
 async function cleanup() {
