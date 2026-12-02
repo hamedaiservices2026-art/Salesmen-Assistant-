@@ -14,6 +14,7 @@ import { PreviewPanel, type PreviewView } from "@/ui/admin/PreviewPanel";
 import {
   PRESETS,
   canConfirmPublish,
+  isPayingCard,
   fromComponents,
   issueCardIndex,
   issueFieldKey,
@@ -335,7 +336,7 @@ export function SchemeEditor(props: SchemeEditorProps) {
         : t("status.published", { version: tokens.version });
 
   const publishDisabled = busy !== null || stale;
-  const othersFor = (c: EditorCard) => cards.filter((o) => o.id !== c.id && o.type !== "gate").map((o) => ({ id: o.id, name: cardName(o) }));
+  const othersFor = (c: EditorCard) => cards.filter((o) => o.id !== c.id && isPayingCard(o)).map((o) => ({ id: o.id, name: cardName(o) }));
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(300px,360px)] items-start gap-5 max-[900px]:grid-cols-1">

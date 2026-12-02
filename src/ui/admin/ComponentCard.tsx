@@ -28,6 +28,8 @@ const LEAF_KINDS: Record<Preset, readonly ("line" | "focus")[]> = {
   volume: ["focus"],
   combined: ["line", "focus"],
   gate: ["line", "focus"],
+  multiplier: ["line", "focus"],
+  cap: [],
 };
 
 /** One scheme component: its presets' fields, labels in three languages, and its own problems. */
@@ -53,7 +55,7 @@ export function ComponentCard({
   refs: FormRefs;
   lines: LineOpt[];
   focus: FocusOpt[];
-  /** The other cards a gate may hold back: id and name. */
+  /** The other paying cards a gate, multiplier or cap may act on: id and name. */
   others: { id: string; name: string }[];
   currencyLabel: string;
   unitLabels: Record<Unit, string>;
@@ -213,7 +215,7 @@ export function ComponentCard({
         </>
       )}
 
-      {(card.type === "bonus" || card.type === "gate") && (
+      {(card.type === "bonus" || card.type === "gate" || card.type === "multiplier") && (
         <>
           {card.preset === "volume" && focus.length === 0 && <p className="m-0 text-[13.5px] text-ink-2">{t("card.noFocus")}</p>}
           <ConditionRows
@@ -272,9 +274,73 @@ export function ComponentCard({
         </div>
       )}
 
-      {card.type === "gate" && (
+      {card.type === "multiplier" && (
+        <div className="w-56">
+          <label className={fieldLabel} htmlFor={`${base}-factor`}>
+            {t("card.multiplier.factor")}
+          </label>
+          <input
+            id={`${base}-factor`}
+            value={card.factor}
+            onChange={(e) => onChange({ ...card, factor: e.target.value })}
+            inputMode="decimal"
+            autoComplete="off"
+            dir="ltr"
+            aria-invalid={state("factor").invalid || undefined}
+            className={`${fieldInput} text-end tabular-nums ${box("factor")}`}
+          />
+          {msg("factor")}
+          <span className="mt-1 block text-[12.5px] text-ink-2">{t("card.multiplier.factorHint")}</span>
+        </div>
+      )}
+
+      {card.type === "cap" && (
+        <>
+          <div className="w-56">
+            <label className={fieldLabel} htmlFor={`${base}-amount`}>
+              {t("card.cap.amount", { currency: currencyLabel })}
+            </label>
+            <input
+              id={`${base}-amount`}
+              value={card.amount}
+              onChange={(e) => onChange({ ...card, amount: e.target.value })}
+              inputMode="decimal"
+              autoComplete="off"
+              dir="ltr"
+              aria-invalid={state("amount").invalid || undefined}
+              className={`${fieldInput} text-end tabular-nums ${box("amount")}`}
+            />
+            {msg("amount")}
+          </div>
+          <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+            <legend className="mb-1 p-0 text-[14.5px] font-bold text-ink">{t("card.cap.scope")}</legend>
+            <div className="flex flex-wrap gap-2">
+              {(["scheme", "parts"] as const).map((scope) => (
+                <label
+                  key={scope}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border px-3 text-[14px] ${card.capScope === scope ? "border-brand bg-brand-tint font-semibold text-brand" : "border-line bg-white text-ink"}`}
+                >
+                  <input
+                    type="radio"
+                    name={`${base}-scope`}
+                    checked={card.capScope === scope}
+                    onChange={() => onChange({ ...card, capScope: scope })}
+                    className="size-4 accent-brand"
+                  />
+                  {t(`card.cap.${scope}`)}
+                </label>
+              ))}
+            </div>
+            <span className="block text-[12.5px] text-ink-2">{t("card.cap.hint")}</span>
+          </fieldset>
+        </>
+      )}
+
+      {(card.type === "gate" || card.type === "multiplier" || (card.type === "cap" && card.capScope === "parts")) && (
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-          <legend className="mb-1 p-0 text-[14.5px] font-bold text-ink">{t("card.gate.appliesTo")}</legend>
+          <legend className="mb-1 p-0 text-[14.5px] font-bold text-ink">
+            {card.type === "gate" ? t("card.gate.appliesTo") : card.type === "multiplier" ? t("card.multiplier.appliesTo") : t("card.cap.appliesTo")}
+          </legend>
           {others.length === 0 ? (
             <p className="m-0 text-[13.5px] text-ink-2">{t("card.gate.none")}</p>
           ) : (

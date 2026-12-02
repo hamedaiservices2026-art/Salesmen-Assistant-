@@ -1,5 +1,5 @@
 import type { ISODate } from "@/domain/calendar";
-import type { Component, Condition, LeafCondition, SchemeIssue, SchemeRefs } from "@/domain/commission";
+import { factorText, type Component, type Condition, type LeafCondition, type SchemeIssue, type SchemeRefs } from "@/domain/commission";
 import { inputValue, parseAmount, type Unit } from "@/domain/money";
 
 /**
@@ -13,8 +13,8 @@ import { inputValue, parseAmount, type Unit } from "@/domain/money";
  * hundredths arithmetic as money); tier thresholds and condition percents whole numbers.
  */
 
-export type Preset = "tiers" | "rate" | "bonus" | "coverage" | "volume" | "extra100" | "combined" | "gate";
-export const PRESETS: readonly Preset[] = ["tiers", "rate", "bonus", "coverage", "volume", "extra100", "combined", "gate"];
+export type Preset = "tiers" | "rate" | "bonus" | "coverage" | "volume" | "extra100" | "combined" | "gate" | "multiplier" | "cap";
+export const PRESETS: readonly Preset[] = ["tiers", "rate", "bonus", "coverage", "volume", "extra100", "combined", "gate", "multiplier", "cap"];
 
 /** Lines and focus items the form may offer; focus units are optional (cases when unknown). */
 export type FormRefs = {
@@ -54,9 +54,18 @@ export type EditorCard = {
   amount: string;
   startsOn: string;
   endsOn: string;
-  /** gate: ids of the cards it holds back */
+  /** gate, multiplier and cap: ids of the paying cards it acts on */
   appliesTo: string[];
+  /** multiplier: the factor as typed, one decimal at most ("2", "1.5") */
+  factor: string;
+  /** cap: the whole plan, or only the cards in `appliesTo`; the maximum is `amount` */
+  capScope: "scheme" | "parts";
 };
+
+/** The card types a gate, a multiplier or a cap may act on (the engine's paying components). */
+export function isPayingCard(card: Pick<EditorCard, "type">): boolean {
+  return card.type === "tiered" || card.type === "per_unit" || card.type === "bonus";
+}
 
 export type FieldErrors = Record<string, "required" | "invalid">;
 
@@ -104,6 +113,8 @@ const blank = (id: string, preset: Preset, type: Component["type"], period: Form
   startsOn: period.start,
   endsOn: period.end,
   appliesTo: [],
+  factor: "",
+  capScope: "scheme",
 });
 
 /** A new card for a preset: the choices the admin has not made yet stay empty. */
@@ -135,6 +146,10 @@ export function newCard(preset: Preset, refs: FormRefs, period: { start: ISODate
     }
     case "gate":
       return { ...blank(newId(), preset, "gate", period), leaves: [emptyLine()] };
+    case "multiplier":
+      return { ...blank(newId(), preset, "multiplier", period), leaves: [emptyLine("", "110")], factor: "2" };
+    case "cap":
+      return { ...blank(newId(), preset, "cap", period), capScope: "scheme" };
   }
 }
 
@@ -258,6 +273,22 @@ export function fromComponents(components: Component[], refs: FormRefs): EditorC
       }
       case "gate":
         return { ...base, preset: "gate", leaves: leavesOf(c.condition).map((l) => leafRow(l, refs)), appliesTo: [...c.appliesTo] };
+      case "multiplier":
+        return {
+          ...base,
+          preset: "multiplier",
+          leaves: leavesOf(c.condition).map((l) => leafRow(l, refs)),
+          appliesTo: [...c.appliesTo],
+          factor: factorText(c.factorTenths),
+        };
+      case "cap":
+        return {
+          ...base,
+          preset: "cap",
+          amount: text(c.amount, "value"),
+          capScope: c.appliesTo === undefined ? "scheme" : "parts",
+          appliesTo: [...(c.appliesTo ?? [])],
+        };
     }
   });
 }
@@ -273,13 +304,20 @@ function parseNumber(s: string, unit: Unit): Parsed<number> {
   return n === null ? { error: "invalid" } : { value: n };
 }
 
+/** A factor typed with one decimal at most, in tenths: "2" is 20, "1.5" is 15, "1.25" is unreadable. */
+export function parseFactor(s: string): Parsed<number> {
+  const n = parseNumber(s, "value");
+  if (isError(n)) return n;
+  return n.value % 10 === 0 ? { value: n.value / 10 } : { error: "invalid" };
+}
+
 type Built = { component: Component | null };
 
 /**
  * The engine components for the cards, plus an error for every field that is empty ("required") or
  * not a readable number ("invalid"), keyed `<cardId>.<field>`: `label`, `lineId`, `tiers.0.minPct`,
  * `tiers.0.pay`, `rate`, `abovePct`, `leaves.0.lineId|minPct|focusItemId|min`, `amount`,
- * `appliesTo`. Only when there are no field errors are the components complete and in the cards'
+ * `appliesTo`, `factor`. Only when there are no field errors are the components complete and in the cards'
  * order (so a server issue `components.N` is card N); otherwise cards with errors are left out.
  */
 export function toComponents(cards: EditorCard[]): { components: Component[]; fieldErrors: FieldErrors } {
@@ -319,6 +357,15 @@ function buildOne(
     if (value.trim() === "") errors[`${id}.${field}`] = "required";
     return value.trim();
   };
+
+  if (card.type === "cap") {
+    const amount = need("amount", parseNumber(card.amount, "value"));
+    if (card.capScope === "parts" && card.appliesTo.length === 0) errors[`${id}.appliesTo`] = "required";
+    if (amount === undefined || (card.capScope === "parts" && card.appliesTo.length === 0)) return { component: null };
+    return {
+      component: { id, type: "cap", amount, ...(card.capScope === "parts" ? { appliesTo: [...card.appliesTo] } : {}), ...labels },
+    };
+  }
 
   if (card.type === "tiered") {
     const lineId = req("lineId", card.lineId);
@@ -374,6 +421,11 @@ function buildOne(
   }
 
   if (card.appliesTo.length === 0) errors[`${id}.appliesTo`] = "required";
+  if (card.type === "multiplier") {
+    const factorTenths = need("factor", parseFactor(card.factor));
+    if (condition === null || card.appliesTo.length === 0 || factorTenths === undefined) return { component: null };
+    return { component: { id, type: "multiplier", condition, factorTenths, appliesTo: [...card.appliesTo], ...labels } };
+  }
   if (condition === null || card.appliesTo.length === 0) return { component: null };
   return { component: { id, type: "gate", condition, appliesTo: [...card.appliesTo], ...labels } };
 }
@@ -401,6 +453,7 @@ export function issueFieldKey(cards: EditorCard[], issue: SchemeIssue): string |
     if (r) return `leaves.0.${r[1]}`;
     if (rest === "startsOn" || rest === "endsOn") return "window";
     if (/^appliesTo(\..+)?$/.test(rest)) return "appliesTo";
+    if (rest === "factorTenths") return "factor";
     return rest;
   })();
   return field === "" ? card.id : `${card.id}.${field}`;
