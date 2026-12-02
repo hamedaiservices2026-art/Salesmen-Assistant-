@@ -11,6 +11,7 @@ import { ComponentCard } from "@/ui/admin/ComponentCard";
 import type { FocusOpt, LineOpt } from "@/ui/admin/ConditionRows";
 import { primaryButton, secondaryButton, type FieldState } from "@/ui/admin/form-styles";
 import { PreviewPanel, type PreviewView } from "@/ui/admin/PreviewPanel";
+import { SchemeHelp } from "@/ui/admin/SchemeHelp";
 import {
   PRESETS,
   canConfirmPublish,
@@ -102,6 +103,12 @@ export function SchemeEditor(props: SchemeEditorProps) {
     for (const f of focus) m[f.id] = f.name;
     return m;
   }, [lines, focus]);
+  /** The plain-words summary and the test box also name cards (a gate, multiplier or cap lists them). */
+  const helpNames = useMemo(() => {
+    const m: Record<string, string> = { ...names };
+    for (const c of cards) m[c.id] = cardName(c);
+    return m;
+  }, [names, cards, cardName]);
   const units = useMemo(() => {
     const m: Record<string, Unit> = {};
     for (const l of lines) m[l.id] = l.unit;
@@ -438,6 +445,14 @@ export function SchemeEditor(props: SchemeEditorProps) {
             </ul>
           )}
         </div>
+
+        <SchemeHelp
+          components={complete ? built.components : null}
+          names={helpNames}
+          units={units}
+          currencyLabel={currencyLabel}
+          unitLabels={unitLabels}
+        />
 
         <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 rounded-[14px] border border-line bg-white px-5 py-3 shadow-sm">
           <button type="button" onClick={() => void save()} disabled={busy !== null || stale} className={secondaryButton}>
