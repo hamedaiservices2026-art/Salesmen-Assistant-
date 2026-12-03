@@ -11,6 +11,8 @@ import { currentDay } from "@/server/today";
 import { AppHeader } from "@/ui/components/AppHeader";
 import { CoverageForm } from "@/ui/components/CoverageForm";
 import { TeamBoard } from "@/ui/components/TeamBoard";
+import { MslTeamSection } from "@/ui/components/MslTeamSection";
+import { teamMslSummary } from "@/server/msl/dashboard";
 import { coverageSummary } from "@/ui/coverage-copy";
 import { INTL_TAG } from "@/ui/intl-tag";
 import { saveTeamCoverageAction } from "./actions";
@@ -34,7 +36,7 @@ export default async function TeamPage() {
   ]);
   const today = currentDay(ctx.timeZone);
   const [year, month] = today.split("-").map(Number) as [number, number];
-  const [reps, lines, board] = await Promise.all([listCoverageReps(ctx, year, month), loadLines(ctx), getTeamBoard(ctx, { today })]);
+  const [reps, lines, board, msl] = await Promise.all([listCoverageReps(ctx, year, month), loadLines(ctx), getTeamBoard(ctx, { today }), teamMslSummary(ctx, { today })]);
   const coverageLines = lines.filter((l) => l.kind === "coverage");
   const days = coverageDays(today, DAYS_BACK);
   const tag = INTL_TAG[locale as keyof typeof INTL_TAG] ?? "ar-EG";
@@ -64,6 +66,7 @@ export default async function TeamPage() {
             }}
           />
         )}
+        {reps.length > 0 && <MslTeamSection reps={msl.reps} today={msl.today} />}
         {reps.length > 0 && coverageLines.length === 0 && <p className="m-0 text-base text-ink-2">{t("noLines")}</p>}
         {reps.length > 0 && coverageLines.length > 0 && (
           <h2 className="m-0 text-[17px] font-bold">{tb("coverageTitle")}</h2>

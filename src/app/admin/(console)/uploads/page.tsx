@@ -6,6 +6,7 @@ import { Card } from "@/ui/admin/Card";
 import { PageHeader } from "@/ui/admin/PageHeader";
 import { INTL_TAG } from "@/ui/intl-tag";
 import { UploadCard } from "./upload-card";
+import { MslUploadCard } from "../msl/msl-upload-card";
 
 const RECENT = 20;
 
@@ -27,6 +28,7 @@ export default async function UploadsPage() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <UploadCard kind="targets" />
         <UploadCard kind="daily" />
+        <MslUploadCard />
       </div>
       <Card title={t("recent.title")} aside={t("recent.aside", { count: RECENT })} className="overflow-hidden">
         {recent.length === 0 ? (

@@ -20,6 +20,7 @@ import { FocusList } from "@/ui/components/FocusList";
 import { LineTabs } from "@/ui/components/LineTabs";
 import { MonthCalendar } from "@/ui/components/MonthCalendar";
 import { PrimaryLink } from "@/ui/components/PrimaryLink";
+import { MslLink } from "@/ui/components/MslLink";
 import { StatusChip } from "@/ui/components/StatusChip";
 import { TodayPanel } from "@/ui/components/TodayPanel";
 import { calendarCells, calendarSummary } from "@/ui/components/calendar-cells";
@@ -121,6 +122,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <InstallCard />
           <p className="m-0 text-base text-ink-2">{t("noLines")}</p>
           <PrimaryLink href="/app/close">{t("close")}</PrimaryLink>
+          <MslLink label={t("mslLink")} />
         </main>
       </>
     );
@@ -153,6 +155,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           />
           <FocusList title={t("focusTitle")} rows={focusRows} />
           <PrimaryLink href="/app/close">{t("close")}</PrimaryLink>
+          <MslLink label={t("mslLink")} />
         </main>
       </>
     );
@@ -280,6 +283,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {panel}
         <FocusList title={t("focusTitle")} rows={focusRows} />
         <PrimaryLink href="/app/close">{t("close")}</PrimaryLink>
+          <MslLink label={t("mslLink")} />
       </main>
     </>
   );
