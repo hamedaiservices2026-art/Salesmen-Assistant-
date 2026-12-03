@@ -1,4 +1,5 @@
-import type { ComponentResult } from "@/domain/commission";
+import { factorText, type ComponentResult } from "@/domain/commission";
+import { formatAmount } from "@/domain/money";
 
 type Translator = (key: string, values?: Record<string, string | number>) => string;
 type Fmt = (n: number, id?: string) => string | number;
@@ -20,8 +21,8 @@ export function explainResult(
   const line = d.lineId === undefined ? "" : (names[d.lineId] ?? unnamed());
   const key = `reason.${r.reason}`;
   const parts = d.parts;
-  if (parts && (r.reason === "bonus_not_met" || r.reason === "bonus_met")) {
-    return parts
+  const partsText = () =>
+    (parts ?? [])
       .map((p) => {
         const pid = p.lineId ?? p.focusItemId;
         const name = pid === undefined ? "" : (names[pid] ?? unnamed());
@@ -30,8 +31,19 @@ export function explainResult(
           : t("reason.partCount", { name, achieved: fmt(p.achieved, pid), needed: fmt(p.needed ?? 0, pid) });
       })
       .join("، ");
-  }
+  // Multiplier and cap amounts are money, whatever the lines are counted in.
+  const money = (n: number) => formatAmount(n, "value");
+  const factor = factorText(d.factorTenths ?? 10);
+  if (parts && (r.reason === "bonus_not_met" || r.reason === "bonus_met")) return partsText();
   switch (r.reason) {
+    case "multiplier_met":
+      return t(key, { factor, base: money(d.base ?? 0) });
+    case "multiplier_not_met":
+      return t(key, { factor, progress: partsText() });
+    case "capped":
+      return t(key, { cap: money(d.cap ?? 0), lost: money(d.lost ?? 0) });
+    case "under_cap":
+      return t(key, { cap: money(d.cap ?? 0), base: money(d.base ?? 0) });
     case "tier":
       return t(key, { pct: d.pct ?? 0, tierMinPct: d.tierMinPct ?? 0 });
     case "below_first_tier":

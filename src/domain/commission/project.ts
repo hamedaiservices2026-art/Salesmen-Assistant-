@@ -36,7 +36,7 @@ function focusLeaves(condition: Condition): { focusItemId: string; min: number }
 }
 
 /**
- * Input with every line at least at target and every focus item named by a bonus or gate condition
+ * Input with every line at least at target and every focus item named by a bonus, gate or multiplier condition
  * (directly or inside an `all`) at least at its minimum. A bonus already expired at `opts.asOf` is skipped.
  */
 export function inputAtFullTarget(scheme: Scheme, input: SchemeInput, opts: EvalOptions = {}): SchemeInput {
@@ -44,7 +44,7 @@ export function inputAtFullTarget(scheme: Scheme, input: SchemeInput, opts: Eval
   for (const [id, m] of Object.entries(input.lines)) lines[id] = { ...m, achieved: Math.max(m.achieved, m.target) };
   const focus = copyFocus(input);
   for (const c of scheme.components) {
-    if (c.type !== "bonus" && c.type !== "gate") continue;
+    if (c.type !== "bonus" && c.type !== "gate" && c.type !== "multiplier") continue;
     if (c.type === "bonus" && opts.asOf !== undefined && opts.asOf > c.endsOn) continue;
     for (const { focusItemId, min } of focusLeaves(c.condition)) {
       focus[focusItemId] = { achieved: Math.max(focus[focusItemId]?.achieved ?? 0, min) };
@@ -107,7 +107,7 @@ function candidates(scheme: Scheme, input: SchemeInput, opts: EvalOptions): Cand
       const pct = pctOf(m.achieved, m.target);
       if (pct === null || pct >= c.abovePct) continue;
       out.push({ componentId: c.id, label: c.label, lineId: c.lineId, needed: neededForPct(c.abovePct, m.target), achieved: m.achieved });
-    } else if (c.type === "bonus" || c.type === "gate") {
+    } else if (c.type === "bonus" || c.type === "gate" || c.type === "multiplier") {
       if (c.type === "bonus" && opts.asOf !== undefined && (opts.asOf > c.endsOn || opts.asOf < c.startsOn)) continue;
       const cand = conditionCandidate(c.id, c.label, c.condition, input);
       if (cand) out.push(cand);

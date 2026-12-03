@@ -12,7 +12,7 @@ export type {
   Scheme,
   SchemeInput,
 } from "./types";
-export { evaluateScheme } from "./evaluate";
+export { PAYING_TYPES, evaluateScheme, factorText, isPaying } from "./evaluate";
 export { componentLabel } from "./labels";
 export { inputAtFullTarget, nearestWin, projectInput, whatIf } from "./project";
 export { SCHEME_ISSUE_CODES, isISODate, referencedFocusIds, referencedGroupCodes, referencedLineIds, validateComponents } from "./validate";

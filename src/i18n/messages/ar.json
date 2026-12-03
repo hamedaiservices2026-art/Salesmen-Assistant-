@@ -421,7 +421,11 @@
       "blocked_by_gate": "موقوفة لحد ما {gate} يتحقق",
       "no_target": "لسه مفيش تارجت لـ{line}",
       "part": "{name} {pct}% من {minPct}%",
-      "partCount": "{name} {achieved} من {needed}"
+      "partCount": "{name} {achieved} من {needed}",
+      "multiplier_met": "تحقق الشرط · ×{factor} على {base}",
+      "multiplier_not_met": "×{factor} عند تحقق الشرط · {progress}",
+      "capped": "الحد الأعلى {cap} · {lost} فوق الحد لا تُصرف",
+      "under_cap": "الحد الأعلى {cap} · المستحق {base} لم يتجاوزه"
     },
     "unnamed": "البند",
     "tooLarge": "في رقم كبير أوي ومقدرناش نحسب العمولة. اطلب من الأدمن يراجع الأرقام.",
@@ -1033,6 +1037,14 @@
         "gate": {
           "name": "شرط",
           "hint": "بند ما يتصرفش إلا لو الشرط ده اتحقق"
+        },
+        "multiplier": {
+          "name": "مضاعفة العمولة",
+          "hint": "تضرب أجزاء مختارة في 2 (أو 1.5...) عند تحقق شرط، مثل 110%"
+        },
+        "cap": {
+          "name": "حد أعلى",
+          "hint": "أقصى مبلغ للخطة كلها أو لأجزاء منها"
         }
       },
       "card": {
@@ -1095,7 +1107,22 @@
         },
         "linesGroup": "الخطوط",
         "categoriesGroup": "الفئات (مجموع خطوطها)",
-        "categoryOption": "{name} (كل المقاسات)"
+        "categoryOption": "{name} (كل المقاسات)",
+        "multiplier": {
+          "factor": "اضرب في",
+          "factorHint": "2 تعني الضعف، و1.5 تعني مرة ونصف. رقم عشري واحد على الأكثر.",
+          "appliesTo": "الأجزاء التي تُضاعف",
+          "none": "أضف أجزاء أخرى أولاً، ثم اختر منها."
+        },
+        "cap": {
+          "amount": "الحد الأعلى ({currency})",
+          "scope": "يطبق على",
+          "scheme": "الخطة كلها",
+          "parts": "أجزاء محددة فقط",
+          "appliesTo": "الأجزاء تحت هذا الحد",
+          "hint": "ما يزيد على الحد يظهر للمندوب كمبلغ غير مصروف.",
+          "none": "أضف أجزاء أخرى أولاً، ثم اختر منها."
+        }
       },
       "fieldErrors": {
         "required": "مطلوب",
@@ -1159,9 +1186,46 @@
         "invalid_period": "الفترة مش صحيحة",
         "stale": "حد تاني غيّر عمولة الشهر ده. حمّل الصفحة تاني عشان تشوف الجديد، وبعدين اعمل تعديلك",
         "not_found": "المندوب ده مش موجود",
-        "no_draft": "مفيش مسودة محفوظة عشان تتنشر"
+        "no_draft": "مفيش مسودة محفوظة عشان تتنشر",
+        "bad_factor": "اكتب معاملاً أكبر من 1 وحتى 10، برقم عشري واحد على الأكثر (مثل 2 أو 1.5)",
+        "cap_overlap": "جزء واحد لا يدخل تحت حدّين، وللخطة حد أعلى عام واحد فقط"
       },
-      "carried": "الشهر ده مالوش خطة عمولة منشورة، فخطة {from} شغالة لحد ما تنشر خطة {month}. المحرر بادئ منها."
+      "carried": "الشهر ده مالوش خطة عمولة منشورة، فخطة {from} شغالة لحد ما تنشر خطة {month}. المحرر بادئ منها.",
+      "describe": {
+        "title": "الخطة بكلمات بسيطة",
+        "empty": "لا توجد أجزاء بعد.",
+        "tierFixed": "{name}: إذا وصل {line} إلى {pct}% من الهدف يحصل المندوب على {amount} {currency}",
+        "tierPct": "{name}: إذا وصل {line} إلى {pct}% من الهدف يحصل المندوب على {rate}% من المبيعات",
+        "perCase": "{name}: {amount} {currency} عن كل وحدة من {line}",
+        "perCaseAbove": "{name}: {amount} {currency} عن كل وحدة من {line} بعد الوصول إلى {pct}%",
+        "pctValue": "{name}: {rate}% من مبيعات {line}",
+        "pctValueAbove": "{name}: {rate}% من مبيعات {line} بعد الوصول إلى {pct}%",
+        "bonus": "{name}: {amount} {currency} إذا {conditions}",
+        "gate": "{name}: لا تُصرف {targets} إلا إذا {conditions}",
+        "multiplier": "{name}: إذا {conditions} تُضرب {targets} في {factor}",
+        "capScheme": "{name}: أقصى ما تصرفه الخطة كلها {amount} {currency}",
+        "capParts": "{name}: أقصى ما تصرفه {targets} معاً {amount} {currency}",
+        "leafLine": "وصل {line} إلى {pct}%",
+        "leafFocus": "وصل {item} إلى {min}",
+        "and": " و",
+        "list": "، ",
+        "unnamed": "(لم يُختر)",
+        "order": "الترتيب: الشروط أولاً، ثم المضاعفة، ثم الحد الأعلى."
+      },
+      "test": {
+        "title": "جرّب بالأرقام",
+        "hint": "اكتب الهدف والمحقق لكل بند وشاهد العمولة. لا يُحفظ شيء.",
+        "line": "البند",
+        "target": "الهدف",
+        "achieved": "المحقق",
+        "at100": "الكل 100%",
+        "at110": "الكل 110%",
+        "total": "الإجمالي",
+        "incomplete": "أكمل الحقول الناقصة في الخطة أولاً.",
+        "invalid": "بعض الأرقام غير مقروءة.",
+        "tooLarge": "الرقم أكبر من أن يُحسب بدقة.",
+        "empty": "الخطة لا تذكر أي بند بعد."
+      }
     },
     "coverage": {
       "title": "التغطية",
@@ -1713,7 +1777,11 @@
       "blocked_by_gate": "موقوفة: {gate} ما اتحققش",
       "no_target": "مفيش تارجت لـ{line}",
       "part": "{name} {pct}% من {minPct}%",
-      "partCount": "{name} {achieved} من {needed}"
+      "partCount": "{name} {achieved} من {needed}",
+      "multiplier_met": "تحقق الشرط · ×{factor} على {base}",
+      "multiplier_not_met": "×{factor} عند تحقق الشرط · {progress}",
+      "capped": "الحد الأعلى {cap} · {lost} فوق الحد لا تُصرف",
+      "under_cap": "الحد الأعلى {cap} · المستحق {base} لم يتجاوزه"
     },
     "adminSub": "اختار مندوب وشهر عشان تراجع المبيعات والعمولة.",
     "adminEmpty": "لسه مفيش مناديب في الشركة.",
