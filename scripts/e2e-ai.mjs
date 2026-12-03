@@ -687,6 +687,9 @@ async function main() {
   }
 
   step("12. Mapping screen: a report item no line matches reaches the admin, mapped in one click");
+  // Step 11 used several of the rep's photo reads this minute (6 a minute per rep): start on a fresh
+  // minute so this read is never refused by the per-minute limit on a fast machine.
+  await ahmed.waitForTimeout(61_000 - (Date.now() % 60_000));
   await goto(ahmed, "/app/close?date=2026-11-11");
   await photoButton.click();
   {
