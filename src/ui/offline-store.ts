@@ -10,10 +10,21 @@ export const DB_VERSION = 1;
 export const QUEUE = "queue";
 export const META = "meta";
 
+/**
+ * Set by sign-out: from then on this page writes nothing (a send still in flight must not put a
+ * close back into a database just deleted). The next signed-in app screen resumes it.
+ */
+let cleared = false;
+
+/** The signed-in app screen mounted: the offline storage is in use again. */
+export function resumeOffline(): void {
+  cleared = false;
+}
+
 function openDb(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
     try {
-      if (typeof indexedDB === "undefined") return resolve(null);
+      if (cleared || typeof indexedDB === "undefined") return resolve(null);
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
@@ -93,6 +104,7 @@ export async function roomFor(bytes: number): Promise<boolean> {
 
 /** Sign-out: the whole offline database goes (the queue, the session note, the form layout). */
 export function clearOffline(): Promise<void> {
+  cleared = true;
   return new Promise((resolve) => {
     try {
       if (typeof indexedDB === "undefined") return resolve();

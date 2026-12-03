@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { visibleItems, type QueuedClose } from "@/domain/offline/queue";
 import { dayMonth, type INTL_TAG } from "@/ui/intl-tag";
-import { idbStore, setMeta } from "@/ui/offline-store";
+import { idbStore, resumeOffline, setMeta } from "@/ui/offline-store";
 import { isOffline, removeQueued, runSync } from "@/ui/offline-queue";
 import { QUEUE_EVENT } from "@/ui/offline-sync";
 
@@ -47,6 +47,7 @@ export function OfflineBanner({ userKey }: { userKey: string }) {
 
   useEffect(() => {
     // Who is signed in on this phone, for the offline page and the service worker (a hash, never the id).
+    resumeOffline();
     void setMeta("session", { userKey });
     const onChange = () => void read();
     const onBack = () => {

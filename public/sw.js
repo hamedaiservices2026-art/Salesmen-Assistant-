@@ -122,11 +122,8 @@ function openDb() {
   return new Promise((resolve) => {
     try {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(QUEUE)) db.createObjectStore(QUEUE, { keyPath: "id" });
-        if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: "k" });
-      };
+      // The worker never creates the database: none means nothing is queued (or the rep signed out).
+      req.onupgradeneeded = () => req.transaction && req.transaction.abort();
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
       req.onblocked = () => resolve(null);

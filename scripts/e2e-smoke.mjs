@@ -521,6 +521,8 @@ async function main() {
   await page.goto(`${base}/app/settings`, { waitUntil: "load" });
   await page.locator("form button", { hasText: "تسجيل الخروج" }).click();
   await page.waitForURL(/\/signin/, { timeout: 15000 }).catch(() => {});
+  // The deletion finishes once the last open connection closes: give it a moment.
+  await page.waitForFunction(() => indexedDB.databases().then((dbs) => !dbs.some((d) => d.name === "sa-offline")), null, { timeout: 10000 }).catch(() => {});
   const left = await page.evaluate(() => indexedDB.databases().then((dbs) => dbs.map((d) => d.name)));
   check("signing out deletes the offline database", !left.includes("sa-offline"), "no sa-offline", JSON.stringify(left));
 }
