@@ -1537,7 +1537,10 @@
           "expenses": "المصاريف",
           "loaded": "المحمّل",
           "sold": "المباع",
-          "returned": "المرتجع"
+          "returned": "المرتجع",
+          "collectedCash": "تحصيل كاش",
+          "collectedPos": "تحصيل شبكة (نقاط البيع)",
+          "collectedTransfer": "تحصيل تحويل بنكي"
         },
         "unmatched": {
           "title": "أصناف ما اتربطتش",

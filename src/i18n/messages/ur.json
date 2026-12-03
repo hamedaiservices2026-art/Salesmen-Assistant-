@@ -1537,7 +1537,10 @@
           "expenses": "اخراجات",
           "loaded": "لوڈ کیا گیا",
           "sold": "فروخت ہوا",
-          "returned": "واپس آیا"
+          "returned": "واپس آیا",
+          "collectedCash": "وصولی: نقد",
+          "collectedPos": "وصولی: پی او ایس (کارڈ)",
+          "collectedTransfer": "وصولی: بینک ٹرانسفر"
         },
         "unmatched": {
           "title": "غیر منسلک رپورٹ آئٹم",

@@ -1537,7 +1537,10 @@
           "expenses": "Expenses",
           "loaded": "Loaded",
           "sold": "Sold",
-          "returned": "Returned"
+          "returned": "Returned",
+          "collectedCash": "Collected: cash",
+          "collectedPos": "Collected: POS (card)",
+          "collectedTransfer": "Collected: bank transfer"
         },
         "unmatched": {
           "title": "Unmatched report items",
