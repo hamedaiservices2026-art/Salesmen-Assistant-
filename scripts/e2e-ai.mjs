@@ -755,6 +755,8 @@ async function main() {
   }
   await goto(ahmed, "/app");
   has("the rep home links to MSL / TDP", await body(ahmed), copy("home.mslLink"));
+  // Step 12's photo may have spent this minute's vision allowance; start the MSI reads on a fresh minute.
+  await ahmed.waitForTimeout(61_000);
   await goto(ahmed, "/app/msl");
   const readPhotos = () => ahmed.getByRole("button", { name: new RegExp(`^${copy("msl.read").split(" ")[0]}`) });
   await ahmed.locator('input[data-photo="msl-gallery"]').setInputFiles(MSI_PAGE_1);
@@ -800,7 +802,8 @@ async function main() {
   check("the admin's MSL page counts the visit and the 2 sold", adminToday.includes(copy("team.msl.today").replace("{visits}", "1").replace("{sold}", "2").split("+")[0]), "1 review, 2 sold", adminToday);
   has("the admin sees the file's overall TDP", plain(await demo.getByTestId("msl-overall").innerText()), "%");
   {
-    const notMsi = await ahmed.evaluate(
+    // The vision per-minute limit may be spent by the photos just read: wait out the minute once.
+    const postNotMsi = () => ahmed.evaluate(
       async ({ b64 }) => {
         const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
         const form = new FormData();
@@ -810,6 +813,11 @@ async function main() {
       },
       { b64: readFileSync(MSI_NOT).toString("base64") },
     );
+    let notMsi = await postNotMsi();
+    if (notMsi.status === 429 && notMsi.body?.reason === "rate_limited") {
+      await ahmed.waitForTimeout(61_000);
+      notMsi = await postNotMsi();
+    }
     check("a photo of another screen is refused as not an MSI review", notMsi.status === 422 && notMsi.body?.reason === "not_msi", "422 not_msi", JSON.stringify(notMsi));
     const otherMsl = await other.evaluate(async () => (await fetch("/app/msl", { credentials: "same-origin" })).status);
     check("the other company's rep opens /app/msl without error", otherMsl === 200, "200", otherMsl);
