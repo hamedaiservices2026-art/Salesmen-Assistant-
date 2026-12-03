@@ -781,7 +781,7 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   await admin.getByRole("button", { name: copy("admin.schemes.test.at110") }).click();
   const total110 = await admin.getByTestId("test-total").innerText();
   check("at 110% the test box earns 5,000 + 400 and is capped at 3,500", total110 === "3,500", "3,500", total110);
-  hasToken("and the 1,900 above the cap is shown, not dropped", await admin.locator("#scheme-test").innerText(), "-1,900");
+  hasToken("and the 1,900 above the cap is shown, not dropped", await admin.locator('section[aria-labelledby="scheme-test"]').innerText(), "-1,900");
   await admin.locator(`[data-testid="test-achieved-group:water"]`).fill("990");
   const blocked = await admin.getByTestId("test-total").innerText();
   check("Water under 100% holds back all three tiers: only the 400 incentive is left", blocked === "400", "400", blocked);
