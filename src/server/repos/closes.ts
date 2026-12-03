@@ -121,9 +121,10 @@ export async function getClose(ctx: Ctx, date: ISODate): Promise<SavedClose | nu
     creditSales: close.creditSales,
     collections: close.collections,
     expenses: close.expenses,
-    collectedCash: close.collectedCash,
-    collectedPos: close.collectedPos,
-    collectedTransfer: close.collectedTransfer,
+    // The split by type is optional: a close that never had one reads back exactly as before.
+    ...(close.collectedCash || close.collectedPos || close.collectedTransfer
+      ? { collectedCash: close.collectedCash, collectedPos: close.collectedPos, collectedTransfer: close.collectedTransfer }
+      : {}),
     loaded: close.loaded,
     sold: close.sold,
     returned: close.returned,
