@@ -36,7 +36,8 @@ export type HistoryDay = {
   /** Whether the rep entered any money (false: a close with sales only; `cashToHandOver` is then 0, "not entered"). */
   moneyEntered: boolean;
   /** The day's money as stored (all 0 when `moneyEntered` is false). */
-  money: { cashSales: number; creditSales: number; collections: number; expenses: number };
+  /** `collected`: collections by type (cash, POS, transfer), present only when the rep entered them. */
+  money: { cashSales: number; creditSales: number; collections: number; expenses: number; collected?: { cash: number; pos: number; transfer: number } };
   /** Created by an admin's upload and not yet confirmed by the rep: an open day. */
   draft: boolean;
   /** The day's returns that have photos (not deleted), in return order; absent when none has any. */
@@ -203,7 +204,13 @@ export async function getHistoryDays(
       admin: adminByClose.get(c.id) ?? {},
       cashToHandOver: reconcile(c).cashToHandOver,
       moneyEntered: c.moneyEntered,
-      money: { cashSales: c.cashSales, creditSales: c.creditSales, collections: c.collections, expenses: c.expenses },
+      money: {
+        cashSales: c.cashSales,
+        creditSales: c.creditSales,
+        collections: c.collections,
+        expenses: c.expenses,
+        ...(c.collectedCash + c.collectedPos + c.collectedTransfer > 0 ? { collected: { cash: c.collectedCash, pos: c.collectedPos, transfer: c.collectedTransfer } } : {}),
+      },
       draft: c.status === "draft",
       ...(photos ? { returnPhotos: photos } : {}),
     };

@@ -145,6 +145,11 @@ export default async function ClosePage({ searchParams }: { searchParams: Promis
         for (const k of ["cashSales", "creditSales", "collections", "expenses"] as const) {
           initial[k] = inputValue(saved[k], "value");
         }
+        // Collected by type: 0 is "not entered" (closes before the split hold 0), so it starts blank.
+        for (const k of ["collectedCash", "collectedPos", "collectedTransfer"] as const) {
+          const n = saved[k] ?? 0;
+          if (n > 0) initial[k] = inputValue(n, "value");
+        }
       }
       for (const k of ["loaded", "sold", "returned"] as const) initial[k] = inputValue(saved[k], "cases");
     }

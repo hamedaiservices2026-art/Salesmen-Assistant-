@@ -270,3 +270,37 @@ describe("parseCloseForm: the hidden draftId (R52)", () => {
     expect(parseCloseForm(data({ ...good, "line.bev": "", draftId: ID }), lines, focus)).toEqual({ ok: false, errors: { "line.bev": "required" } });
   });
 });
+
+describe("parseCloseForm: collected by type (cash, POS, transfer)", () => {
+  const noColl = [{ lineId: "bev", unit: "cases" as const }];
+  it("a blank collections figure is the sum of the types typed", () => {
+    const r = parseCloseForm(data({ "line.bev": "10", collectedCash: "34,088.53", collectedPos: "6275.14" }), noColl, []);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.form.collections).toBe(4_036_367);
+      expect(r.form).toMatchObject({ collectedCash: 3_408_853, collectedPos: 627_514, collectedTransfer: 0, moneyEntered: true });
+    }
+  });
+
+  it("a typed collections figure must equal their sum", () => {
+    const ok = parseCloseForm(data({ "line.bev": "10", collections: "40363.67", collectedCash: "34088.53", collectedPos: "6275.14" }), noColl, []);
+    expect(ok.ok).toBe(true);
+    const bad = parseCloseForm(data({ "line.bev": "10", collections: "40000", collectedCash: "34088.53", collectedPos: "6275.14" }), noColl, []);
+    expect(bad).toEqual({ ok: false, errors: { collections: "mismatch" } });
+  });
+
+  it("stays optional: a close without them is as before, and a sales-only close is still sales only", () => {
+    const r = parseCloseForm(data({ "line.bev": "10", collections: "500" }), noColl, []);
+    expect(r.ok && r.form.collectedCash).toBeUndefined();
+    const f = new FormData();
+    f.set("date", "2026-11-14");
+    f.set("line.bev", "10");
+    const s = parseCloseForm(f, noColl, []);
+    expect(s.ok && s.form.moneyEntered).toBe(false);
+  });
+
+  it("an unreadable type is invalid, never 0", () => {
+    const r = parseCloseForm(data({ "line.bev": "10", collectedPos: "6275,14" }), noColl, []);
+    expect(r).toEqual({ ok: false, errors: { collectedPos: "invalid" } });
+  });
+});

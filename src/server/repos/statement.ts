@@ -60,7 +60,19 @@ export type Statement = {
   focus: { id: string; name: string; nameEn: string | null; nameUr: string | null; unit: Unit }[];
   days: { rows: StatementDay[]; counts: DayCounts };
   /** The money typed on the closes with money; the days closed with sales only are counted, never read as 0. */
-  money: { daysEntered: number; daysNotEntered: number; cashSales: number; creditSales: number; collections: number; expenses: number; cashToHandOver: number };
+  /** `collectedCash`/`Pos`/`Transfer`: collections by type, summed over the closes that split them (0 when none did). */
+  money: {
+    daysEntered: number;
+    daysNotEntered: number;
+    cashSales: number;
+    creditSales: number;
+    collections: number;
+    collectedCash: number;
+    collectedPos: number;
+    collectedTransfer: number;
+    expenses: number;
+    cashToHandOver: number;
+  };
 };
 
 /**
@@ -122,7 +134,7 @@ export async function getStatement(ctx: Ctx, opts: { year: number; month: number
     };
   });
 
-  const money = { daysEntered: 0, daysNotEntered: 0, cashSales: 0, creditSales: 0, collections: 0, expenses: 0, cashToHandOver: 0 };
+  const money = { daysEntered: 0, daysNotEntered: 0, cashSales: 0, creditSales: 0, collections: 0, collectedCash: 0, collectedPos: 0, collectedTransfer: 0, expenses: 0, cashToHandOver: 0 };
   for (const c of closes) {
     if (c.draft) continue;
     if (!c.moneyEntered) {
@@ -133,6 +145,9 @@ export async function getStatement(ctx: Ctx, opts: { year: number; month: number
     money.cashSales += c.money.cashSales;
     money.creditSales += c.money.creditSales;
     money.collections += c.money.collections;
+    money.collectedCash += c.money.collected?.cash ?? 0;
+    money.collectedPos += c.money.collected?.pos ?? 0;
+    money.collectedTransfer += c.money.collected?.transfer ?? 0;
     money.expenses += c.money.expenses;
     money.cashToHandOver += c.cashToHandOver;
   }

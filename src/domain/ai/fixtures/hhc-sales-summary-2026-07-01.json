@@ -1,0 +1,69 @@
+{
+  "note": "What a correct reading of the owner's HHC 'SALES SUMMARY' printout of 2026-07-01 (Dammam branch) returns, split into the three overlapping photos a rep takes of it. Typed from the owner's photo (the photo itself is not in the repository; the rep's name is left out). Uncertain readings, partly covered on the photo, carry a lower confidence: 'LRB - Other_CAN250' 0.6 and 'LRB - Other_CAN320' 11 (the package may be CAN330); 'LRB - Other_SSPET4' is printed cut off (probably SSPET400). The category totals and the grand total agree with the rows (693.05 + 30.60 + 196.52 = 920.17).",
+  "photos": [
+    {
+      "reportDate": "2026-07-01",
+      "screen": "sales_summary",
+      "problem": null,
+      "fields": [],
+      "rows": [],
+      "summary": {
+        "rows": [
+          { "category": "CSD", "package": "CSD_CAN240", "cases": "43.8", "confidence": 0.95 },
+          { "category": "CSD", "package": "CSD_NRB250", "cases": "8", "confidence": 0.95 },
+          { "category": "CSD", "package": "CSD_CAN320", "cases": "71", "confidence": 0.95 },
+          { "category": "CSD", "package": "CSD_CAN330", "cases": "241.25", "confidence": 0.95 },
+          { "category": "CSD", "package": "CSD_SSPET400", "cases": "7", "confidence": 0.95 },
+          { "category": "CSD", "package": "CSD_PET1000", "cases": "208", "confidence": 0.95 },
+          { "category": "CSD", "package": "CSD_PET2000", "cases": "89", "confidence": 0.95 },
+          { "category": "CSD", "package": "CSD_MSPET2250", "cases": "25", "confidence": 0.95 },
+          { "category": "LRB - Other", "package": "LRB - Other_CAN185", "cases": "1", "confidence": 0.9 },
+          { "category": "LRB - Other", "package": "LRB - Other_CAN240", "cases": "9.25", "confidence": 0.93 },
+          { "category": "LRB - Other", "package": "LRB - Other_CAN250", "cases": "0.6", "confidence": 0.7 }
+        ],
+        "totals": [{ "category": "CSD", "cases": "693.05" }],
+        "grandTotal": null
+      }
+    },
+    {
+      "reportDate": null,
+      "screen": "sales_summary",
+      "problem": null,
+      "fields": [],
+      "rows": [],
+      "summary": {
+        "rows": [
+          { "category": "LRB - Other", "package": "LRB - Other_CAN185", "cases": "1", "confidence": 0.9 },
+          { "category": "LRB - Other", "package": "LRB - Other_CAN240", "cases": "9.25", "confidence": 0.93 },
+          { "category": "LRB - Other", "package": "LRB - Other_CAN250", "cases": "0.6", "confidence": 0.7 },
+          { "category": "LRB - Other", "package": "LRB - Other_NRB300", "cases": "7.25", "confidence": 0.95 },
+          { "category": "LRB - Other", "package": "LRB - Other_CAN320", "cases": "11", "confidence": 0.6 },
+          { "category": "LRB - Other", "package": "LRB - Other_SSPET4", "cases": "1.5", "confidence": 0.85 },
+          { "category": "Water", "package": "Water_SSPET200", "cases": "31.25", "confidence": 0.95 },
+          { "category": "Water", "package": "Water_CAN250", "cases": "1.6", "confidence": 0.95 }
+        ],
+        "totals": [{ "category": "LRB - Other", "cases": "30.60" }],
+        "grandTotal": null
+      }
+    },
+    {
+      "reportDate": null,
+      "screen": "sales_summary",
+      "problem": null,
+      "fields": [],
+      "rows": [],
+      "summary": {
+        "rows": [
+          { "category": "Water", "package": "Water_SSPET200", "cases": "31.25", "confidence": 0.95 },
+          { "category": "Water", "package": "Water_CAN250", "cases": "1.6", "confidence": 0.95 },
+          { "category": "Water", "package": "Water_SSPET330", "cases": "42.6667", "confidence": 0.95 },
+          { "category": "Water", "package": "Water_SSPET500", "cases": "62", "confidence": 0.95 },
+          { "category": "Water", "package": "Water_PET1500", "cases": "59", "confidence": 0.95 },
+          { "category": "TOTAL", "package": "Water", "cases": "196.52", "confidence": 0.95 }
+        ],
+        "totals": [],
+        "grandTotal": "920.17"
+      }
+    }
+  ]
+}

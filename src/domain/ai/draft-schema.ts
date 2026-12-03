@@ -40,13 +40,25 @@ const RowSchema = z
     conflict: z.array(z.number().int().min(0).max(100_000_000)).max(10).optional(),
     seen: z.number().int().min(1).max(12).optional(),
     packIssue: z.boolean().optional(),
+    category: z.string().max(60).optional(),
+    milli: z.number().int().min(0).max(100_000_000_000).optional(),
   })
   .strict();
 
 const ReportSchema = z
   .object({
     rows: z.array(RowSchema).max(400),
-    footer: z.object({ totalQty: z.number().int().min(0).nullable(), totalValue: z.number().int().min(0).nullable() }).strict(),
+    footer: z
+      .object({
+        totalQty: z.number().int().min(0).nullable(),
+        totalValue: z.number().int().min(0).nullable(),
+        categoryTotals: z
+          .array(z.object({ category: z.string().max(60), milli: z.number().int().min(0).max(100_000_000_000) }).strict())
+          .max(20)
+          .optional(),
+        grandTotal: z.number().int().min(0).max(100_000_000_000).nullable().optional(),
+      })
+      .strict(),
     photos: z.number().int().min(1).max(12),
   })
   .strict();
@@ -62,6 +74,7 @@ const DraftSchema = z
     reportDate: isoDate.nullable(),
     dateMismatch: z.boolean(),
     report: ReportSchema.optional(),
+    collectionCheck: z.object({ stated: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER), parts: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict().optional(),
     groupChecks: z
       .array(z.object({ group: z.string().max(32), stated: z.number().int().min(0).max(100_000_000), parts: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict())
       .max(10)

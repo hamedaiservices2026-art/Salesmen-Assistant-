@@ -1,18 +1,24 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { listCompanies } from "@/server/admin/companies";
+import { demoCompanyExists } from "@/server/admin/demo-company";
 import { requireRole } from "@/server/auth/guard";
 import { INTL_TAG } from "@/ui/intl-tag";
 import { Card } from "@/ui/admin/Card";
 import { PageHeader } from "@/ui/admin/PageHeader";
 import type { Locale } from "@/i18n/config";
+import { DemoCompanyButton } from "./demo-button";
 import { NewCompanyForm } from "./new-company-form";
+
+/** The demo button writes a company and its sample days in one request (DEPLOY: function limit). */
+export const maxDuration = 60;
 
 export default async function CompaniesPage() {
   const ctx = await requireRole(["owner"]);
-  const [t, locale, companies] = await Promise.all([
+  const [t, locale, companies, demoExists] = await Promise.all([
     getTranslations("admin.companies"),
     getLocale() as Promise<Locale>,
     listCompanies(ctx),
+    demoCompanyExists(ctx),
   ]);
   const date = new Intl.DateTimeFormat(`${INTL_TAG[locale]}-u-nu-latn`, { dateStyle: "medium", timeZone: ctx.timeZone });
   const th = "px-5 py-2.5 text-start text-[13px] font-semibold text-ink-2";
@@ -50,9 +56,14 @@ export default async function CompaniesPage() {
             </div>
           )}
         </Card>
-        <Card title={t("new.title")} className="min-w-[320px] flex-[2_1_360px]">
-          <NewCompanyForm />
-        </Card>
+        <div className="flex min-w-[320px] flex-[2_1_360px] flex-col gap-5">
+          <Card title={t("new.title")}>
+            <NewCompanyForm />
+          </Card>
+          <Card title={t("demo.title")}>
+            <DemoCompanyButton exists={demoExists} />
+          </Card>
+        </div>
       </div>
     </main>
   );

@@ -219,6 +219,17 @@ describe("saveClose", () => {
     const view = await getMonthView(ahmed(), NOV);
     expect(view.focus.find((f) => f.id === "mango")!.achieved).toBe(135);
   });
+
+  it("round-trips collections split by type (cash, POS, transfer)", async () => {
+    const split = form(
+      TODAY,
+      { bev: 130, food: 750_000, coll: 1_700_000 },
+      { collections: 1_700_000, collectedCash: 1_200_000, collectedPos: 400_000, collectedTransfer: 100_000 },
+    );
+    expect(await saveClose(ahmed(), split, { today: TODAY })).toEqual({ ok: true });
+    const saved = await getClose(ahmed(), TODAY);
+    expect(saved).toMatchObject({ collections: 1_700_000, collectedCash: 1_200_000, collectedPos: 400_000, collectedTransfer: 100_000 });
+  });
 });
 
 describe("saveClose across months and windows", () => {

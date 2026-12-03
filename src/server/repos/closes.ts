@@ -25,6 +25,10 @@ export type CloseForm = {
   creditSales: number;
   collections: number;
   expenses: number;
+  /** Collected by type (halalas); omitted = 0 (not entered). */
+  collectedCash?: number;
+  collectedPos?: number;
+  collectedTransfer?: number;
   loaded: number;
   sold: number;
   returned: number;
@@ -117,6 +121,10 @@ export async function getClose(ctx: Ctx, date: ISODate): Promise<SavedClose | nu
     creditSales: close.creditSales,
     collections: close.collections,
     expenses: close.expenses,
+    // The split by type is optional: a close that never had one reads back exactly as before.
+    ...(close.collectedCash || close.collectedPos || close.collectedTransfer
+      ? { collectedCash: close.collectedCash, collectedPos: close.collectedPos, collectedTransfer: close.collectedTransfer }
+      : {}),
     loaded: close.loaded,
     sold: close.sold,
     returned: close.returned,
@@ -188,6 +196,11 @@ async function validate(ctx: Ctx, form: CloseForm, today: ISODate, now: Date): P
   }
 
   for (const f of NUMBER_FIELDS) {
+    const e = amountError(form[f]);
+    if (e) errors[f] = e;
+  }
+  for (const f of ["collectedCash", "collectedPos", "collectedTransfer"] as const) {
+    if (form[f] === undefined) continue;
     const e = amountError(form[f]);
     if (e) errors[f] = e;
   }
@@ -289,6 +302,9 @@ export async function saveClose(
     creditSales: form.creditSales,
     collections: form.collections,
     expenses: form.expenses,
+    collectedCash: form.collectedCash ?? 0,
+    collectedPos: form.collectedPos ?? 0,
+    collectedTransfer: form.collectedTransfer ?? 0,
     loaded: form.loaded,
     sold: form.sold,
     returned: form.returned,

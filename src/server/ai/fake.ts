@@ -2,6 +2,8 @@ import { normaliseArabic } from "@/domain/ai/normalise";
 import { PHOTO_MAX_PIXELS, PHOTO_MAX_SIDE, sniffImage } from "@/domain/files";
 import { loadSharp } from "@/server/files/sharp";
 import salesbuzz from "@/domain/ai/fixtures/salesbuzz-2026-11-30.json";
+import hhcSummary from "@/domain/ai/fixtures/hhc-sales-summary-2026-07-01.json";
+import hhcCollection from "@/domain/ai/fixtures/hhc-collection-2026-03-19.json";
 import { AiError, type AiProvider, type ChatRequest, type TextResult } from "./types";
 import { fakeMslReply, MSL_PROMPT_FIRST_LINE } from "./fake-msl";
 
@@ -89,6 +91,11 @@ const SB_UNMATCHED = JSON.stringify({
   footer: { totalQty: "5.00", totalValue: "160.40" },
 });
 const SB_BLURRY = '{"reportDate":null,"screen":"other","problem":"blurry","fields":[],"rows":[],"footer":{"totalQty":null,"totalValue":null}}';
+
+// The HHC "SALES SUMMARY" printout in three overlapping photos (647, 648, 649 px wide) and the
+// "COLLECTION REPORT" printout (650 px), re-dated to the photo's day by the reader's date check only.
+const HHC = hhcSummary.photos.map((p) => JSON.stringify(p));
+const HHC_COLLECTION = JSON.stringify(hhcCollection.photo);
 
 const TRANSCRIPT_V1 = "مشروبات مية وعشرين كرتونة، أغذية ٨٢٥٠ ريال، تحصيل عشرين ألف، نقدي خمسة آلاف وخمسمية";
 const TRANSCRIPTS: Record<string, string> = {
@@ -256,6 +263,8 @@ async function visionReply(image: Uint8Array): Promise<string> {
   if (width === 644) return SB_BOTTOM;
   if (width === 645) return SB_BLURRY;
   if (width === 646) return SB_UNMATCHED;
+  if (width >= 647 && width <= 649) return HHC[width - 647]!;
+  if (width === 650) return HHC_COLLECTION;
   return REPORT_A;
 }
 

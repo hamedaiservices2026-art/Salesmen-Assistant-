@@ -136,7 +136,7 @@ export function photosFit(sizes: readonly number[], alreadyQueuedBytes = 0): "ok
   return total + alreadyQueuedBytes > QUEUE_BYTES_MAX ? "too_large" : "ok";
 }
 
-const FORM_FIELDS = new Set(["cashSales", "creditSales", "collections", "expenses", "loaded", "sold", "returned"]);
+const FORM_FIELDS = new Set(["cashSales", "creditSales", "collections", "collectedCash", "collectedPos", "collectedTransfer", "expenses", "loaded", "sold", "returned"]);
 
 /** The amount fields of a queued close (lines, focus items, money, stock), to fill the close form again. */
 export function queuedValues(fields: readonly [string, string][]): Record<string, string> {
