@@ -19,3 +19,17 @@ for (const width of [640, 641, 643, 644, 645, 646]) {
   writeFileSync(new URL(`report-${width}.jpg`, out), jpeg);
   console.log(`report-${width}.jpg ${width}x${height} ${jpeg.length} bytes`);
 }
+
+// The MSI Review screens for the MSL flow (src/server/ai/fake-msl.ts): 647 = page 1 (list cut),
+// 648 = page 2 (the rest of the list), 649 = not an MSI screen.
+for (const width of [647, 648, 649]) {
+  const height = 900;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+    <rect width="100%" height="100%" fill="#c8c8c8"/>
+    <text x="${width / 2}" y="${height / 2}" font-family="sans-serif" font-size="40" font-weight="bold" text-anchor="middle" fill="#222">SAMPLE MSI REVIEW</text>
+  </svg>`;
+  const jpeg = await sharp(Buffer.from(svg)).jpeg({ quality: 60 }).toBuffer();
+  if (jpeg.length >= 25_000) throw new Error(`msi-${width}.jpg is ${jpeg.length} bytes, expected under 25 KB`);
+  writeFileSync(new URL(`msi-${width}.jpg`, out), jpeg);
+  console.log(`msi-${width}.jpg ${width}x${height} ${jpeg.length} bytes`);
+}
