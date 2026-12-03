@@ -87,7 +87,8 @@
     "groupsLabel": "زمرے",
     "groupToday": "آج {amount} {unit}",
     "groupMonth": "مہینہ {achieved} از {target} ({pct})",
-    "targetsCarried": "ٹارگٹ {month} سے، جب تک اس مہینے کے درج نہ ہوں"
+    "targetsCarried": "ٹارگٹ {month} سے، جب تک اس مہینے کے درج نہ ہوں",
+    "mslLink": "MSL / TDP: اس گاہک کو کیا بیچیں"
   },
   "assistant": {
     "title": "معاون",
@@ -557,7 +558,8 @@
       "companies": "کمپنیاں",
       "incentives": "مہینے کے وسط کی ترغیبات",
       "ai": "مصنوعی ذہانت",
-      "statement": "ماہانہ گوشوارے"
+      "statement": "ماہانہ گوشوارے",
+      "msl": "MSL / TDP کوچنگ"
     },
     "shell": {
       "navLabel": "کنسول کے حصے",
@@ -1593,6 +1595,104 @@
         "coverage": "کوریج",
         "tips": "فروخت کے مشورے"
       }
+    },
+    "msl": {
+      "title": "لازمی اشیاء کی فہرست اور TDP",
+      "subtitle": "تازہ فائل سے کمپنی کا TDP، سب سے زیادہ غائب اشیاء، اور نمائندوں کے دورے۔",
+      "noFile": "ابھی کوئی TDP فائل لاگو نہیں۔ ماہانہ 'TDP by SKU' فائل نیچے یا ڈیٹا اپ لوڈ میں اپ لوڈ کریں۔",
+      "file": "فعال فائل: {name}",
+      "overall": "مجموعی TDP",
+      "ratio": "{target} میں سے {actual} ({pct})",
+      "byCategory": "زمرے کے لحاظ سے",
+      "uncategorised": "{count} MSL SKUs کا ابھی کوئی زمرہ نہیں (صرف کل میں شمار)۔",
+      "outletsTitle": "آؤٹ لیٹس (کم TDP پہلے)",
+      "cols": {
+        "outlet": "آؤٹ لیٹ",
+        "route": "روٹ",
+        "compliant": "تعمیل / MSL",
+        "tdp": "TDP"
+      },
+      "missingTitle": "سب سے زیادہ غائب SKUs",
+      "missingCols": {
+        "sku": "SKU",
+        "category": "زمرہ",
+        "missing": "جن آؤٹ لیٹس میں نہیں"
+      },
+      "mapTitle": "SKU زمرے",
+      "mapHint": "وہ SKUs جن کا زمرہ فائل میں نہیں۔ تفصیل سے اندازہ دکھایا گیا ہے؛ درست زمرہ منتخب کریں۔",
+      "mapNone": "ہر MSL SKU کا زمرہ فائل سے ہے۔",
+      "mapSave": "محفوظ کریں",
+      "mapUnset": "کوئی زمرہ نہیں",
+      "mapSource": {
+        "map": "ایڈمن نے طے کیا",
+        "description": "تفصیل سے اندازہ",
+        "none": "نامعلوم"
+      },
+      "trendTitle": "آخری فائلوں میں روٹ TDP",
+      "trendEmpty": "رجحان پہلی فائل کے بعد ظاہر ہوگا۔",
+      "repsTitle": "اس مہینے نمائندوں کے MSI ریویو (کم TDP پہلے)",
+      "repsEmpty": "اس مہینے ابھی کوئی ریویو نہیں۔",
+      "settingsTitle": "مطلوبہ TDP",
+      "required": "کمپنی کے لیے مطلوبہ TDP %",
+      "perCategory": "ہر زمرے کے لیے (اختیاری؛ خالی = کمپنی کی شرح)",
+      "save": "محفوظ کریں",
+      "saved": "محفوظ۔",
+      "invalid": "0 سے 100 تک فیصد درج کریں۔",
+      "upload": {
+        "title": "TDP بلحاظ SKU (MSL)",
+        "hint": "ماہانہ 'TDP by SKU' فائل: ہر آؤٹ لیٹ اور SKU کی ایک قطار۔ پہلے چیک کریں؛ سب قطاریں درست ہوں تو ہی لاگو ہوگی۔",
+        "template": "سانچہ ڈاؤن لوڈ کریں",
+        "file": "ایکسل فائل (.xlsx)",
+        "check": "فائل چیک کریں",
+        "apply": "لاگو کریں",
+        "checking": "چیک ہو رہی ہے…",
+        "applying": "لاگو ہو رہی ہے…",
+        "preview": "{outlets} آؤٹ لیٹس · {mslSkus} MSL SKUs · {mslRows} میں سے {compliant} MSL قطاریں تعمیل شدہ",
+        "period": "مدت {from} سے {to}",
+        "fileTdp": "فائل میں درج TDP: {pct}",
+        "ok": "فائل درست ہے۔ فعال MSL فہرست بنانے کے لیے لاگو کریں دبائیں۔",
+        "hasErrors": "{count} قطاروں میں مسئلہ ہے۔ فائل درست ہونے تک کچھ لاگو نہیں ہوگا۔",
+        "applied": "لاگو ہو گئی۔ نئی فائل فعال MSL فہرست ہے؛ پرانی فائلیں رجحان کے لیے محفوظ ہیں۔",
+        "missingCols": "ضروری کالم نہیں ملے: {columns}",
+        "row": "قطار",
+        "column": "کالم",
+        "reason": "مسئلہ",
+        "more": "مسائل والی مزید {count} قطاریں نہیں دکھائی گئیں۔",
+        "readErrors": {
+          "not_xlsx": "یہ ایکسل (.xlsx) فائل نہیں۔",
+          "empty": "فائل میں کوئی قطار نہیں۔",
+          "too_large": "فائل بہت بڑی ہے (زیادہ سے زیادہ 4 MB، 20,000 قطاریں)۔",
+          "no_header": "ہیڈر قطار نہیں ملی۔"
+        },
+        "reasons": {
+          "missing_outlet": "آؤٹ لیٹ آئی ڈی خالی ہے",
+          "missing_sku": "SKU کوڈ خالی ہے",
+          "bad_sku": "SKU کوڈ درست نہیں",
+          "bad_msl_flag": "MSL Flag میں Yes یا No ہونا چاہیے",
+          "missing_compliance": "MSL قطار میں Compliance خالی ہے",
+          "bad_compliance": "Compliance میں Compliant یا Non-Compliant ہونا چاہیے",
+          "bad_volume": "Volume عدد نہیں",
+          "duplicate_row": "ایک ہی آؤٹ لیٹ اور SKU دو بار",
+          "too_long": "قدر بہت لمبی ہے",
+          "too_many_rows": "بہت زیادہ قطاریں"
+        },
+        "columns": {
+          "outletId": "Outlet ID",
+          "skuCode": "SKU Code",
+          "mslFlag": "MSL Flag",
+          "compliance": "Compliance",
+          "volume": "Volume"
+        },
+        "failures": {
+          "forbidden": "صرف ایڈمن اپ لوڈ کر سکتا ہے۔",
+          "bad_request": "اپ لوڈ مسترد ہوا۔ صفحہ دوبارہ لوڈ کر کے کوشش کریں۔",
+          "failed": "اپ لوڈ ناکام ہوا۔ دوبارہ کوشش کریں۔",
+          "too_large": "فائل بہت بڑی ہے (زیادہ سے زیادہ 4 MB)۔",
+          "no_file": "پہلے فائل منتخب کریں۔",
+          "busy": "ایک اور اپ لوڈ جاری ہے۔ تھوڑا انتظار کریں۔"
+        },
+        "open": "MSL صفحہ کھولیں"
+      }
     }
   },
   "coverage": {
@@ -1643,6 +1743,18 @@
       "noMoney": "{n, plural, one {# دن} other {# دن}} صرف فروخت کے ساتھ کلوز ہوئے (رقم درج نہیں)",
       "repLabel": "{name}: آج کی صورتحال",
       "coverageTitle": "کوریج"
+    },
+    "msl": {
+      "title": "اس مہینے TDP کوچنگ",
+      "empty": "اس مہینے آپ کے نمائندوں کا کوئی MSI ریویو نہیں۔",
+      "today": "آج: {visits} ریویو، {sold} MSL آئٹمز بکے، +{gained} TDP پوائنٹس",
+      "cols": {
+        "rep": "نمائندہ",
+        "visits": "ریویو",
+        "avg": "پہلے اوسط TDP",
+        "soldToday": "آج بکے",
+        "gainedToday": "آج حاصل"
+      }
     }
   },
   "notifications": {
@@ -1874,5 +1986,118 @@
       "title": "دن کلوز کریں",
       "body": "آج کا کلوز ابھی درج نہیں ہوا۔"
     }
+  },
+  "msl": {
+    "title": "لازمی اشیاء کی فہرست (TDP)",
+    "subtitle": "مطلوبہ TDP تک پہنچنے کے لیے کیا بیچیں",
+    "photoTitle": "MSI Review اسکرین کی تصویر",
+    "photoHint": "گاہک کے پاس ہینڈ ہیلڈ پر MSI Review کھولیں اور 1 سے 3 تصاویر لیں (باقی فہرست کے لیے اسکرول کریں)۔",
+    "trayLabel": "پڑھنے کے لیے تصاویر",
+    "camera": "کیمرہ",
+    "gallery": "گیلری سے",
+    "trayEmpty": "ابھی کوئی تصویر نہیں (زیادہ سے زیادہ {max})۔",
+    "trayCount": "{max} میں سے {n} تصاویر",
+    "thumb": "تصویر {n}",
+    "removePhoto": "تصویر {n} ہٹائیں",
+    "read": "{n, plural, one {تصویر} other {# تصاویر}} پڑھیں",
+    "reading": "پڑھا جا رہا ہے…",
+    "maxPhotos": "زیادہ سے زیادہ {max} تصاویر۔",
+    "somePhotosFailed": "ایک تصویر نہیں پڑھی جا سکی، باقی پڑھ لی گئیں۔",
+    "aiOff": "تصاویر پڑھنا ابھی دستیاب نہیں۔ نیچے سے گاہک منتخب کریں۔",
+    "manualTitle": "بغیر تصویر: گاہک منتخب کریں",
+    "searchLabel": "گاہک کا کوڈ یا نام",
+    "search": "تلاش",
+    "noOutlets": "کمپنی کی TDP فائل میں کوئی گاہک نہیں ملا۔",
+    "typeManually": "اعداد خود لکھیں",
+    "draftTitle": "جو پڑھا گیا اسے چیک کریں",
+    "draftHint": "جو اسکرین سے مختلف ہو درست کریں۔ کچھ بھی اندازے سے نہیں: خالی خانہ پڑھا نہیں جا سکا۔",
+    "customerCode": "گاہک کوڈ",
+    "customerName": "گاہک کا نام",
+    "categoriesTitle": "زمرے",
+    "category": "زمرہ",
+    "target": "ہدف",
+    "actual": "حاصل",
+    "tdp": "TDP%",
+    "addCategories": "زمروں کی قطاریں شامل کریں",
+    "itemsTitle": "ابھی تک نہ خریدی گئی اشیاء",
+    "remainingOnScreen": "(اسکرین پر {n} باقی)",
+    "itemCode": "آئٹم کوڈ",
+    "qty": "مقدار",
+    "removeItem": "آئٹم {code} ہٹائیں",
+    "addItem": "آئٹم شامل کریں",
+    "notOnList": "کمپنی کی MSL فہرست میں نہیں: شمار نہیں ہوگا۔",
+    "noCatalog": "کمپنی کی MSL فائل ابھی اپ لوڈ نہیں ہوئی، اس لیے آئٹم کوڈ چیک نہیں ہو سکتے۔",
+    "confirm": "تصدیق اور تجزیہ",
+    "confirming": "تجزیہ ہو رہا ہے…",
+    "startOver": "دوبارہ شروع کریں",
+    "nextCustomer": "اگلا گاہک",
+    "requiredNote": "کمپنی کا مطلوبہ TDP: {pct}",
+    "warn": {
+      "listCut": "فہرست جاری ہے: {read} آئٹم پڑھے گئے مگر اسکرین پر {remaining} باقی ہیں۔ باقی فہرست کی تصویر شامل کریں۔",
+      "pctMismatch": "{label}: اسکرین {shown} دکھاتی ہے مگر اعداد {computed} دیتے ہیں۔ اعداد چیک کریں۔",
+      "totalMismatch": "زمروں کا مجموعہ TOTAL کے برابر نہیں۔ اعداد چیک کریں۔",
+      "unknownItems": "کمپنی کی MSL فہرست میں نہیں (شمار نہیں): {codes}",
+      "unreadableItems": "{count, plural, one {# قطار} other {# قطاریں}} جن کا آئٹم کوڈ نہیں پڑھا جا سکا۔ ضرورت ہو تو ہاتھ سے شامل کریں۔",
+      "missingCount": "{label}: ایک عدد غائب ہے۔",
+      "noCategories": "زمروں کا جدول نہیں پڑھا گیا۔ قطاریں شامل کریں یا جدول کی تصویر لیں۔",
+      "customerMismatch": "تصاویر مختلف گاہکوں کی ہیں۔ صرف ایک گاہک کی تصاویر رکھیں۔"
+    },
+    "cat": {
+      "csd": "CSD",
+      "water": "پانی",
+      "lrb": "LRB - دیگر",
+      "other": "دیگر"
+    },
+    "result": {
+      "title": "پہلے کیا بیچیں",
+      "sell": "{pct} تک پہنچنے کے لیے {category} سے {count, plural, one {# آئٹم} other {# آئٹمز}} آرڈر کریں: {items}",
+      "sellNoItems": "{category} کو {pct} تک پہنچنے کے لیے {count} مزید آئٹمز چاہییں۔",
+      "reached": "{category}: پہلے ہی حاصل۔",
+      "short": "{category}: نظر آنے والی فہرست میں مطلوبہ سے {short} کم ہیں۔ باقی فہرست کی تصویر شامل کریں۔",
+      "noTarget": "{category}: اسکرین پر کوئی ہدف نہیں۔",
+      "total": "کل: {pct} تک پہنچنے کے لیے {count} مزید آئٹمز۔",
+      "totalReached": "کل: {pct} پہلے ہی حاصل۔",
+      "listCut": "{remaining} میں سے صرف {read} باقی آئٹمز دیکھے گئے؛ باقی چیک نہیں ہوئے۔",
+      "tableLabel": "زمرے کے لحاظ سے TDP",
+      "cols": {
+        "category": "زمرہ",
+        "current": "ابھی",
+        "required": "مطلوب",
+        "needed": "شامل کرنا"
+      },
+      "totalLabel": "کل",
+      "done": "حاصل",
+      "noTargetShort": "کوئی ہدف نہیں",
+      "picksTitle": "یہ پہلے بیچیں",
+      "qty": "مقدار {qty}",
+      "lastTime": "(پچھلی بار کی طرح)",
+      "needed": "ضروری",
+      "extra": "اضافی",
+      "sold": "بک گیا",
+      "saveSold": "جو بیچا محفوظ کریں",
+      "saved": "محفوظ۔ TDP {before} → {after}",
+      "savedPlain": "محفوظ۔",
+      "unknown": "MSL فہرست میں نہیں، شمار نہیں: {codes}",
+      "uncategorised": "MSL فہرست میں بغیر زمرے کے (ایڈمن طے کر سکتا ہے): {codes}"
+    },
+    "errors": {
+      "failed": "تصویر نہیں پڑھی جا سکی۔ دوبارہ کوشش کریں یا گاہک منتخب کریں۔",
+      "unreadable": "تصویر میں کچھ پڑھنے کے قابل نہیں۔ قریب سے سیدھی تصویر دوبارہ لیں۔",
+      "blurry": "تصویر دھندلی ہے۔ ہاتھ روک کر دوبارہ لیں۔",
+      "too_dark": "تصویر بہت تاریک ہے۔",
+      "not_msi": "یہ MSI Review اسکرین نہیں ہے۔",
+      "cut_off": "اسکرین کٹی ہوئی ہے۔ پوری اسکرین تصویر میں لائیں۔",
+      "quota": "آج کی تصاویر کی حد پوری ہو گئی۔ گاہک منتخب کریں۔",
+      "rate_limited": "ابھی بہت زیادہ درخواستیں۔ ایک منٹ بعد کوشش کریں۔",
+      "busy": "ایک اور تصویر پڑھی جا رہی ہے۔ تھوڑی دیر بعد کوشش کریں۔",
+      "too_large": "تصویر بہت بڑی ہے۔",
+      "unsupported_type": "یہ فائل ایسی تصویر نہیں جو پڑھی جا سکے۔",
+      "company_off": "آپ کی کمپنی کے لیے تصویر پڑھنا بند ہے۔ گاہک منتخب کریں۔",
+      "no_notice": "پہلے مختصر نوٹس قبول کریں۔",
+      "empty": "ابھی تجزیے کے لیے کچھ نہیں۔",
+      "invalid": "اعداد چیک نہیں ہو سکے۔ دوبارہ شروع کریں۔",
+      "notInFile": "یہ گاہک کمپنی کی TDP فائل میں نہیں۔"
+    },
+    "homeLink": "MSL / TDP: اس گاہک کو کیا بیچیں"
   }
 }

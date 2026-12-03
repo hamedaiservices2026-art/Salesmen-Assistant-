@@ -87,7 +87,8 @@
     "groupsLabel": "الفئات",
     "groupToday": "النهارده {amount} {unit}",
     "groupMonth": "الشهر {achieved} من {target} ({pct})",
-    "targetsCarried": "التارجت من شهر {month} لحد ما تارجت الشهر ده ينزل"
+    "targetsCarried": "التارجت من شهر {month} لحد ما تارجت الشهر ده ينزل",
+    "mslLink": "MSL / TDP: ماذا تبيع لهذا العميل"
   },
   "assistant": {
     "title": "المساعد",
@@ -557,7 +558,8 @@
       "companies": "الشركات",
       "incentives": "حوافز منتصف الشهر",
       "ai": "الذكاء الاصطناعي",
-      "statement": "كشوف الشهر"
+      "statement": "كشوف الشهر",
+      "msl": "متابعة MSL / TDP"
     },
     "shell": {
       "navLabel": "أقسام اللوحة",
@@ -1593,6 +1595,104 @@
         "coverage": "التغطية",
         "tips": "نصائح البيع"
       }
+    },
+    "msl": {
+      "title": "قائمة الأصناف الأساسية وTDP",
+      "subtitle": "TDP الشركة من آخر ملف، والأصناف الأكثر نقصاً، وزيارات المندوبين.",
+      "noFile": "لم يُطبَّق ملف TDP بعد. ارفع ملف 'TDP by SKU' الشهري من الأسفل أو من رفع البيانات.",
+      "file": "الملف المعتمد: {name}",
+      "overall": "TDP الإجمالية",
+      "ratio": "{actual} من {target} ({pct})",
+      "byCategory": "حسب الفئة",
+      "uncategorised": "{count, plural, one {صنف MSL واحد} other {# أصناف MSL}} بدون فئة بعد (تُحتسب في الإجمالي فقط).",
+      "outletsTitle": "المنافذ (الأقل TDP أولاً)",
+      "cols": {
+        "outlet": "المنفذ",
+        "route": "المسار",
+        "compliant": "الملتزم / MSL",
+        "tdp": "TDP"
+      },
+      "missingTitle": "الأصناف الأكثر نقصاً",
+      "missingCols": {
+        "sku": "الصنف",
+        "category": "الفئة",
+        "missing": "منافذ ينقصها"
+      },
+      "mapTitle": "فئات الأصناف",
+      "mapHint": "أصناف لا يحدد الملف فئتها. يظهر تخمين من الوصف؛ حدّد الفئة الصحيحة.",
+      "mapNone": "كل أصناف MSL لها فئة من الملف.",
+      "mapSave": "حفظ",
+      "mapUnset": "بدون فئة",
+      "mapSource": {
+        "map": "حدده المسؤول",
+        "description": "مخمَّن من الوصف",
+        "none": "غير معروف"
+      },
+      "trendTitle": "TDP المسارات في آخر الملفات",
+      "trendEmpty": "يظهر الاتجاه بعد أول ملف.",
+      "repsTitle": "مراجعات MSI للمندوبين هذا الشهر (الأقل TDP أولاً)",
+      "repsEmpty": "لا توجد مراجعات هذا الشهر بعد.",
+      "settingsTitle": "نسبة TDP المطلوبة",
+      "required": "نسبة TDP المطلوبة للشركة %",
+      "perCategory": "لكل فئة (اختياري؛ فارغ = نسبة الشركة)",
+      "save": "حفظ",
+      "saved": "تم الحفظ.",
+      "invalid": "أدخل نسبة من 0 إلى 100.",
+      "upload": {
+        "title": "TDP حسب الصنف (MSL)",
+        "hint": "ملف 'TDP by SKU' الشهري: صف لكل منفذ وصنف. افحصه أولاً؛ لا يُطبَّق إلا إذا كانت كل الصفوف سليمة.",
+        "template": "تنزيل القالب",
+        "file": "ملف Excel ‏(.xlsx)",
+        "check": "افحص الملف",
+        "apply": "تطبيق",
+        "checking": "جارٍ الفحص…",
+        "applying": "جارٍ التطبيق…",
+        "preview": "{outlets} منفذ · {mslSkus} صنف MSL · {compliant} من {mslRows} صف MSL ملتزم",
+        "period": "الفترة من {from} إلى {to}",
+        "fileTdp": "TDP المذكورة في الملف: {pct}",
+        "ok": "الملف سليم. اضغط تطبيق ليصبح قائمة MSL المعتمدة.",
+        "hasErrors": "{count, plural, one {صف واحد به مشكلة} other {# صفوف بها مشاكل}}. لن يُطبَّق شيء حتى يُصحَّح الملف.",
+        "applied": "تم التطبيق. الملف الجديد هو قائمة MSL المعتمدة، والملفات السابقة محفوظة للمقارنة.",
+        "missingCols": "أعمدة مطلوبة غير موجودة: {columns}",
+        "row": "الصف",
+        "column": "العمود",
+        "reason": "المشكلة",
+        "more": "{count} صفوف أخرى بها مشاكل غير معروضة.",
+        "readErrors": {
+          "not_xlsx": "هذا ليس ملف Excel ‏(.xlsx).",
+          "empty": "الملف لا يحتوي صفوفاً.",
+          "too_large": "الملف كبير جداً (4 ميجابايت و20,000 صف كحد أقصى).",
+          "no_header": "لم يُعثر على صف العناوين."
+        },
+        "reasons": {
+          "missing_outlet": "رقم المنفذ فارغ",
+          "missing_sku": "رقم الصنف فارغ",
+          "bad_sku": "رقم الصنف غير صالح",
+          "bad_msl_flag": "MSL Flag يجب أن يكون Yes أو No",
+          "missing_compliance": "Compliance فارغ في صف MSL",
+          "bad_compliance": "Compliance يجب أن يكون Compliant أو Non-Compliant",
+          "bad_volume": "Volume ليس رقماً",
+          "duplicate_row": "نفس المنفذ والصنف مكرران",
+          "too_long": "القيمة طويلة جداً",
+          "too_many_rows": "صفوف كثيرة جداً"
+        },
+        "columns": {
+          "outletId": "Outlet ID",
+          "skuCode": "SKU Code",
+          "mslFlag": "MSL Flag",
+          "compliance": "Compliance",
+          "volume": "Volume"
+        },
+        "failures": {
+          "forbidden": "الرفع للمسؤول فقط.",
+          "bad_request": "رُفض الرفع. أعد تحميل الصفحة وحاول مجدداً.",
+          "failed": "فشل الرفع. حاول مجدداً.",
+          "too_large": "الملف كبير جداً (4 ميجابايت كحد أقصى).",
+          "no_file": "اختر ملفاً أولاً.",
+          "busy": "يوجد رفع آخر قيد التنفيذ. انتظر لحظة."
+        },
+        "open": "افتح صفحة MSL"
+      }
     }
   },
   "coverage": {
@@ -1643,6 +1743,18 @@
       "noMoney": "{n, plural, one {يوم واحد اتقفل} two {يومين اتقفلوا} few {# أيام اتقفلت} other {# يوم اتقفلوا}} بالمبيعات بس (الفلوس ما اتدخلتش)",
       "repLabel": "{name}: وضعه النهارده",
       "coverageTitle": "التغطية"
+    },
+    "msl": {
+      "title": "متابعة TDP هذا الشهر",
+      "empty": "لا توجد مراجعات MSI من مندوبيك هذا الشهر.",
+      "today": "اليوم: {visits} مراجعات، {sold} أصناف MSL مباعة، +{gained} نقطة TDP",
+      "cols": {
+        "rep": "المندوب",
+        "visits": "المراجعات",
+        "avg": "متوسط TDP قبل",
+        "soldToday": "المباع اليوم",
+        "gainedToday": "المكسب اليوم"
+      }
     }
   },
   "notifications": {
@@ -1874,5 +1986,118 @@
       "title": "اقفل اليوم",
       "body": "قفلة النهارده لسه ما اتسجلتش."
     }
+  },
+  "msl": {
+    "title": "قائمة الأصناف الأساسية (TDP)",
+    "subtitle": "ماذا تبيع لتصل إلى نسبة TDP المطلوبة",
+    "photoTitle": "صورة شاشة MSI Review",
+    "photoHint": "عند العميل افتح MSI Review في الجهاز وصوّر من 1 إلى 3 صور (مرّر الشاشة لبقية القائمة).",
+    "trayLabel": "الصور المطلوب قراءتها",
+    "camera": "الكاميرا",
+    "gallery": "من المعرض",
+    "trayEmpty": "لا توجد صورة بعد (حتى {max}).",
+    "trayCount": "{n} من {max} صور",
+    "thumb": "الصورة {n}",
+    "removePhoto": "حذف الصورة {n}",
+    "read": "قراءة {n, plural, one {الصورة} other {# صور}}",
+    "reading": "جارٍ القراءة…",
+    "maxPhotos": "حد أقصى {max} صور.",
+    "somePhotosFailed": "تعذّرت قراءة صورة، وقُرئت البقية.",
+    "aiOff": "قراءة الصور غير متاحة الآن. اختر العميل من الأسفل بدلاً من ذلك.",
+    "manualTitle": "بدون صورة: اختر العميل",
+    "searchLabel": "رقم العميل أو اسمه",
+    "search": "بحث",
+    "noOutlets": "لا يوجد عميل مطابق في ملف TDP للشركة.",
+    "typeManually": "أدخل الأرقام بنفسي",
+    "draftTitle": "راجع ما تمت قراءته",
+    "draftHint": "صحّح أي شيء يختلف عن الشاشة. لا شيء مُخمَّن: الخانة الفارغة لم تكن مقروءة.",
+    "customerCode": "رقم العميل",
+    "customerName": "اسم العميل",
+    "categoriesTitle": "الفئات",
+    "category": "الفئة",
+    "target": "المستهدف",
+    "actual": "المحقق",
+    "tdp": "TDP%",
+    "addCategories": "أضف صفوف الفئات",
+    "itemsTitle": "الأصناف غير المشتراة بعد",
+    "remainingOnScreen": "(الشاشة تقول {n} متبقية)",
+    "itemCode": "رقم الصنف",
+    "qty": "الكمية",
+    "removeItem": "حذف الصنف {code}",
+    "addItem": "أضف صنفاً",
+    "notOnList": "ليس في قائمة MSL للشركة: لن يُحتسب.",
+    "noCatalog": "لم يُرفع ملف MSL للشركة بعد، لذلك لا يمكن التحقق من أرقام الأصناف.",
+    "confirm": "تأكيد وتحليل",
+    "confirming": "جارٍ التحليل…",
+    "startOver": "ابدأ من جديد",
+    "nextCustomer": "العميل التالي",
+    "requiredNote": "نسبة TDP المطلوبة من الشركة: {pct}",
+    "warn": {
+      "listCut": "القائمة مستمرة: قُرئ {read} أصناف والشاشة تقول {remaining} متبقية. أضف صورة لبقية القائمة.",
+      "pctMismatch": "{label}: الشاشة تعرض {shown} لكن الأرقام تعطي {computed}. راجع الأرقام.",
+      "totalMismatch": "مجموع الفئات لا يساوي صف TOTAL. راجع الأرقام.",
+      "unknownItems": "ليست في قائمة MSL للشركة (لن تُحتسب): {codes}",
+      "unreadableItems": "{count, plural, one {صف واحد} other {# صفوف}} لم يُقرأ رقم صنفها. أضفها يدوياً عند الحاجة.",
+      "missingCount": "{label}: يوجد رقم ناقص.",
+      "noCategories": "لم يُقرأ جدول الفئات. أضف الصفوف أو صوّر الجدول.",
+      "customerMismatch": "الصور تعرض عملاء مختلفين. احتفظ بصور عميل واحد فقط."
+    },
+    "cat": {
+      "csd": "المشروبات الغازية CSD",
+      "water": "المياه",
+      "lrb": "LRB - أخرى",
+      "other": "أخرى"
+    },
+    "result": {
+      "title": "ماذا تبيع أولاً",
+      "sell": "اطلب {count, plural, one {صنفاً واحداً} two {صنفين} few {# أصناف} many {# صنفاً} other {# صنف}} من {category} لتصل إلى {pct}: {items}",
+      "sellNoItems": "{category} يحتاج {count, plural, one {صنفاً واحداً} two {صنفين} few {# أصناف} many {# صنفاً} other {# صنف}} إضافية ليصل إلى {pct}.",
+      "reached": "{category}: النسبة محققة بالفعل.",
+      "short": "{category}: القائمة الظاهرة تنقص {short} عن المطلوب. أضف صورة لبقية القائمة.",
+      "noTarget": "{category}: لا يوجد مستهدف على الشاشة.",
+      "total": "الإجمالي: {count, plural, one {صنف واحد إضافي} two {صنفان إضافيان} few {# أصناف إضافية} many {# صنفاً إضافياً} other {# صنف إضافي}} للوصول إلى {pct}.",
+      "totalReached": "الإجمالي: {pct} محققة بالفعل.",
+      "listCut": "شوهد {read} فقط من {remaining} أصناف متبقية؛ البقية لم تُفحص.",
+      "tableLabel": "TDP حسب الفئة",
+      "cols": {
+        "category": "الفئة",
+        "current": "الآن",
+        "required": "المطلوب",
+        "needed": "المطلوب إضافته"
+      },
+      "totalLabel": "الإجمالي",
+      "done": "محقق",
+      "noTargetShort": "لا مستهدف",
+      "picksTitle": "بِع هذه أولاً",
+      "qty": "الكمية {qty}",
+      "lastTime": "(مثل آخر مرة)",
+      "needed": "مطلوب",
+      "extra": "إضافي",
+      "sold": "تم البيع",
+      "saveSold": "احفظ ما بعته",
+      "saved": "تم الحفظ. TDP {before} ← {after}",
+      "savedPlain": "تم الحفظ.",
+      "unknown": "ليست في قائمة MSL ولم تُحتسب: {codes}",
+      "uncategorised": "في قائمة MSL بدون فئة (يمكن للمسؤول تحديدها): {codes}"
+    },
+    "errors": {
+      "failed": "تعذّرت قراءة الصورة. حاول مجدداً أو اختر العميل.",
+      "unreadable": "لا شيء مقروء في الصورة. أعد التصوير أقرب وبشكل مستقيم.",
+      "blurry": "الصورة غير واضحة. ثبّت يدك وأعد التصوير.",
+      "too_dark": "الصورة مظلمة جداً.",
+      "not_msi": "هذه ليست شاشة MSI Review.",
+      "cut_off": "الشاشة مقطوعة. اجعل الشاشة كاملة في الصورة.",
+      "quota": "تم بلوغ حد الصور لهذا اليوم. اختر العميل بدلاً من ذلك.",
+      "rate_limited": "طلبات كثيرة الآن. حاول بعد دقيقة.",
+      "busy": "تتم قراءة صورة أخرى. حاول بعد لحظة.",
+      "too_large": "الصورة كبيرة جداً.",
+      "unsupported_type": "هذا الملف ليس صورة يمكن قراءتها.",
+      "company_off": "قراءة الصور متوقفة لشركتك. اختر العميل بدلاً من ذلك.",
+      "no_notice": "وافق على التنبيه القصير أولاً.",
+      "empty": "لا يوجد ما يُحلَّل بعد.",
+      "invalid": "تعذّر التحقق من الأرقام. ابدأ من جديد.",
+      "notInFile": "هذا العميل غير موجود في ملف TDP للشركة."
+    },
+    "homeLink": "MSL / TDP: ماذا تبيع لهذا العميل"
   }
 }

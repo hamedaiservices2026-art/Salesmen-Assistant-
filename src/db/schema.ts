@@ -1,4 +1,5 @@
 import {
+  doublePrecision,
   bigint,
   boolean,
   check,
@@ -487,7 +488,7 @@ export const aiUsage = pgTable(
       .notNull()
       .references(() => users.id),
     kind: text("kind", { enum: ["vision", "stt", "chat"] }).notNull(),
-    feature: text("feature", { enum: ["close_photo", "close_voice", "assistant", "assistant_voice", "explain"] }).notNull(),
+    feature: text("feature", { enum: ["close_photo", "close_voice", "assistant", "assistant_voice", "explain", "msl_photo"] }).notNull(),
     provider: text("provider"),
     model: text("model"),
     outcome: text("outcome", {
@@ -689,3 +690,131 @@ export const pushPrefs = pgTable("push_prefs", {
   morningBrief: boolean("morning_brief").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * One applied "TDP by SKU" file of a company (MSL coaching). The newest applied file is the active
+ * one (`active`, at most one per company); older ones stay for the route trend. A refused file is
+ * never written: the upload card shows its row report instead.
+ */
+export const mslBatches = pgTable(
+  "msl_batches",
+  {
+    id: id(),
+    companyId: companyId(),
+    periodFrom: date("period_from", { mode: "string" }),
+    periodTo: date("period_to", { mode: "string" }),
+    fileName: text("file_name").notNull(),
+    uploadedBy: text("uploaded_by")
+      .notNull()
+      .references(() => users.id),
+    rowCount: integer("row_count").notNull().default(0),
+    outletCount: integer("outlet_count").notNull().default(0),
+    mslCount: integer("msl_count").notNull().default(0),
+    compliantCount: integer("compliant_count").notNull().default(0),
+    /** The overall TDP% the file itself states (row 1), in hundredths; for display only. */
+    fileTdpH: integer("file_tdp_h"),
+    active: boolean("active").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("msl_batches_company_created").on(t.companyId, t.createdAt),
+    uniqueIndex("msl_batches_one_active").on(t.companyId).where(sql`${t.active}`),
+  ],
+);
+
+/** One outlet × SKU row of a TDP file. `category` is what the file says (growth columns) or the description guess. */
+export const mslOutletSkus = pgTable(
+  "msl_outlet_skus",
+  {
+    id: id(),
+    companyId: companyId(),
+    batchId: text("batch_id")
+      .notNull()
+      .references(() => mslBatches.id, { onDelete: "cascade" }),
+    route: text("route"),
+    outletId: text("outlet_id").notNull(),
+    outletName: text("outlet_name"),
+    outletNameAr: text("outlet_name_ar"),
+    segment: text("segment"),
+    channel: text("channel"),
+    skuCode: text("sku_code").notNull(),
+    description: text("description"),
+    category: text("category", { enum: ["csd", "water", "lrb"] }),
+    categorySource: text("category_source", { enum: ["growth", "description"] }),
+    msl: boolean("msl").notNull(),
+    /** null for a non-MSL row. */
+    compliant: boolean("compliant"),
+    volume: doublePrecision("volume"),
+  },
+  (t) => [
+    uniqueIndex("msl_outlet_skus_batch_outlet_sku").on(t.batchId, t.outletId, t.skuCode),
+    index("msl_outlet_skus_company_batch_sku").on(t.companyId, t.batchId, t.skuCode),
+  ],
+);
+
+/** The admin's category for a SKU the file does not categorise (or categorises wrongly by description). */
+export const mslSkuCategories = pgTable(
+  "msl_sku_categories",
+  {
+    companyId: companyId(),
+    skuCode: text("sku_code").notNull(),
+    category: text("category", { enum: ["csd", "water", "lrb"] }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.skuCode] })],
+);
+
+/** The company's required TDP, in hundredths of a percent (9500 = 95%), optionally per category. */
+export const mslSettings = pgTable(
+  "msl_settings",
+  {
+    companyId: text("company_id")
+      .primaryKey()
+      .references(() => companies.id),
+    requiredBp: integer("required_bp").notNull().default(9500),
+    csdBp: integer("csd_bp"),
+    waterBp: integer("water_bp"),
+    lrbBp: integer("lrb_bp"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("msl_settings_required_range", sql`${t.requiredBp} between 0 and 10000`),
+    check(
+      "msl_settings_category_range",
+      sql`coalesce(${t.csdBp}, 0) between 0 and 10000 and coalesce(${t.waterBp}, 0) between 0 and 10000 and coalesce(${t.lrbBp}, 0) between 0 and 10000`,
+    ),
+  ],
+);
+
+/**
+ * One confirmed MSI review by a rep at a customer: the counts before, what was recommended and what
+ * he marked sold. Codes and counts only; no photo (the photo is deleted once read).
+ */
+export const mslVisits = pgTable(
+  "msl_visits",
+  {
+    id: id(),
+    companyId: companyId(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    visitDate: date("visit_date", { mode: "string" }).notNull(),
+    customerCode: text("customer_code"),
+    customerName: text("customer_name"),
+    source: text("source", { enum: ["photo", "manual"] }).notNull(),
+    targetTotal: integer("target_total"),
+    actualTotal: integer("actual_total"),
+    requiredBp: integer("required_bp").notNull(),
+    needed: integer("needed").notNull().default(0),
+    categories: jsonb("categories")
+      .$type<{ category: string | null; target: number | null; actual: number | null; needed: number }[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    recommended: jsonb("recommended").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    sold: jsonb("sold").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    /** Of `sold`, the codes that were on the remaining MSL list (each adds one to the actual count). */
+    soldMsl: integer("sold_msl").notNull().default(0),
+    ...stamps(),
+  },
+  (t) => [index("msl_visits_company_date").on(t.companyId, t.visitDate), index("msl_visits_company_user_date").on(t.companyId, t.userId, t.visitDate)],
+);

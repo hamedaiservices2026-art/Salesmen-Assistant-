@@ -122,7 +122,46 @@ export async function readSheet(data: ArrayBuffer, kind: SheetKind): Promise<Rea
   }
 }
 
-const UNIT_LABEL: Record<Unit, string> = { cases: "cases", value: "value", outlets: "outlets" };
+export type GridResult = { ok: true; grid: unknown[][] } | { ok: false; error: "not_xlsx" | "empty" | "too_large" };
+
+/**
+ * The first worksheet as plain cells (`grid[r][c]`, 0-based, empty rows kept as `[]`), loaded the
+ * same safe way as `readSheet` (validated zip, whitelisted parts, rebuilt archive). For files whose
+ * header is not on row 1 (the MSL "TDP by SKU" export). At most `maxRows` rows and `maxColumns`
+ * columns are read; a sheet declaring more rows is refused as too large.
+ */
+export async function readGrid(data: ArrayBuffer, opts: { maxRows: number; maxColumns: number; maxBytes: number }): Promise<GridResult> {
+  if (data.byteLength > opts.maxBytes) return { ok: false, error: "too_large" };
+  const safe = readSafeZip(new Uint8Array(data));
+  if (!safe.ok) return { ok: false, error: safe.error === "too_large" ? "too_large" : "not_xlsx" };
+  const workbook = new ExcelJS.Workbook();
+  try {
+    const clean = new JSZip();
+    for (const [name, content] of safe.files) clean.file(name, content, { binary: true });
+    const rebuilt = await clean.generateAsync({ type: "nodebuffer", compression: "STORE" });
+    await workbook.xlsx.load(rebuilt as unknown as ArrayBuffer);
+  } catch {
+    return { ok: false, error: "not_xlsx" };
+  }
+  try {
+    const sheet = workbook.worksheets[0];
+    if (!sheet || sheet.rowCount === 0) return { ok: false, error: "empty" };
+    if (sheet.rowCount > opts.maxRows) return { ok: false, error: "too_large" };
+    const grid: unknown[][] = [];
+    sheet.eachRow({ includeEmpty: false }, (row, r) => {
+      if (r > opts.maxRows) return;
+      const cells: unknown[] = [];
+      for (let c = 1; c <= opts.maxColumns; c++) cells.push(plain(row.findCell(c)?.value ?? null));
+      while (grid.length < r - 1) grid.push([]);
+      grid[r - 1] = cells;
+    });
+    return { ok: true, grid };
+  } catch {
+    return { ok: false, error: "not_xlsx" };
+  }
+}
+
+const UNIT_LABEL: Record<Unit, string> ={ cases: "cases", value: "value", outlets: "outlets" };
 
 /** Sheet 1: the canonical English header row only. Sheet "الخطوط": each line's code, Arabic name and unit. */
 export async function buildTemplate(

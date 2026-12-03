@@ -43,6 +43,10 @@ const SB_TOP = fileURLToPath(new URL("./fixtures/report-643.jpg", import.meta.ur
 const SB_BOTTOM = fileURLToPath(new URL("./fixtures/report-644.jpg", import.meta.url));
 const SB_BLURRY = fileURLToPath(new URL("./fixtures/report-645.jpg", import.meta.url));
 const SB_UNMATCHED = fileURLToPath(new URL("./fixtures/report-646.jpg", import.meta.url));
+// The MSI Review screen (src/server/ai/fake-msl.ts): page 1 (list continues), page 2, another screen.
+const MSI_PAGE_1 = fileURLToPath(new URL("./fixtures/msi-647.jpg", import.meta.url));
+const MSI_PAGE_2 = fileURLToPath(new URL("./fixtures/msi-648.jpg", import.meta.url));
+const MSI_NOT = fileURLToPath(new URL("./fixtures/msi-649.jpg", import.meta.url));
 
 // Local-only sample credentials of the demo seed (see src/db/seed.ts); never a real database.
 const DEMO_ADMIN = { email: "admin@demo.test", password: "demo-admin-2026" };
@@ -711,6 +715,115 @@ async function main() {
   await demo.getByTestId("unmatched-empty").waitFor({ timeout: 20000 });
   const foodLabels = await demo.locator('input[name="alias:line:food"]').evaluateAll((els) => els.map((e) => e.value));
   check("the name is now a label of the food line (the matcher's pattern)", foodLabels.includes("شيبسي ملح كبير"), "شيبسي ملح كبير among the food labels", JSON.stringify(foodLabels));
+
+  // ---- Step 13: MSL / TDP. The admin uploads a TDP-by-SKU file; Ahmed photographs the MSI Review
+  // screen in two photos (the list continues), confirms, and gets what to sell; the supervisor and
+  // the admin see the visit. The numbers are the brief's photo: CSD 74/78, Water 7/7, LRB 30/32,
+  // total 111/117, required 95%.
+  step("13. MSL / TDP: upload, two MSI photos, the recommendation, sold, team and admin views");
+  const tdpPath = join(dataRoot, "tdp-by-sku.xlsx");
+  {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("TDP by SKU");
+    ws.addRow(["From", new Date("2026-11-01T00:00:00Z"), "To", new Date("2026-11-30T00:00:00Z"), "TDP %", 0.9]);
+    ws.addRow(["Route #", "Outlet ID", "Outlet Name", "OutletName (Arabic)", "Customer Segment", "Customer Channel", "SKU Code", "SKU Description", "MSL Flag", "Compliance", null, "Volume", "Volume (MSL)", null, "% CSD Growth", "% Water Growth", "% LRB - Other Growth", "% LRB Growth"]);
+    ws.addRow(["Grand Total"]);
+    const outlet = [314003, "178441078235", "Sample Fuel Station", "محطة وقود تجريبية", "Traditional Trade", "MM Repertoire"];
+    const missing = [
+      ["109010", "SHANI Regular CAN 30x150ml TRAY"],
+      ["109012", "MIRINDA Citrus CAN 30x150ml TRAY"],
+      ["402089", "PEPSI Zero MSPET 6x2.25L TRAY"],
+      ["301030", "PEPSI Diet SSPET 24x400ml TRAY"],
+      ["830006", "BRITVIC Tonic CAN 6x300ml TRAY"],
+      ["305300", "Sting Energy Berry NRB 6x300ml"],
+    ];
+    for (const [code, desc] of missing) ws.addRow([...outlet, code, desc, "Yes", "Non-Compliant", null, null, null]);
+    ws.addRow([...outlet, "101614", "PEPSI Zero MSPET 6x2.0L", "Yes", "Compliant", null, 5, 5, null, 0.2, null, null, 0.2]);
+    ws.addRow([...outlet, "801020", "Aquafina Still SSPET 30x330ml", "Yes", "Compliant", null, 40, 40, null, null, 0.1, null, 0.1]);
+    ws.addRow([...outlet, "706100", "GATORADE Cool Blue SSPET 12x495ml", "Yes", "Compliant", null, 3, 3, null, null, null, 0.3, 0.3]);
+    await wb.xlsx.writeFile(tdpPath);
+  }
+  await goto(demo, "/admin/uploads");
+  {
+    const card = demo.getByTestId("msl-upload");
+    await card.locator("#msl-file").setInputFiles(tdpPath);
+    await card.getByRole("button", { name: copy("admin.msl.upload.check"), exact: true }).click();
+    await card.getByTestId("msl-preview").waitFor({ timeout: 30000 });
+    has("the preview says the file is sound", await card.innerText(), copy("admin.msl.upload.ok"));
+    await card.getByRole("button", { name: copy("admin.msl.upload.apply"), exact: true }).click();
+    await card.getByText(copy("admin.msl.upload.applied")).waitFor({ timeout: 30000 });
+  }
+  await goto(ahmed, "/app");
+  has("the rep home links to MSL / TDP", await body(ahmed), copy("home.mslLink"));
+  // Step 12's photo may have spent this minute's vision allowance; start the MSI reads on a fresh minute.
+  await ahmed.waitForTimeout(61_000);
+  await goto(ahmed, "/app/msl");
+  const readPhotos = () => ahmed.getByRole("button", { name: new RegExp(`^${copy("msl.read").split(" ")[0]}`) });
+  await ahmed.locator('input[data-photo="msl-gallery"]').setInputFiles(MSI_PAGE_1);
+  await readPhotos().click();
+  await ahmed.getByTestId("msl-draft").waitFor({ timeout: 60000 });
+  check("the photo went to /app/ai/msl-photo", aiRequests.some((u) => u.endsWith("/app/ai/msl-photo")), "a request to /app/ai/msl-photo", JSON.stringify(aiRequests));
+  check("the draft shows the customer code", (await value(ahmed, "customerCode")) === "178441078235", "178441078235", await value(ahmed, "customerCode"));
+  check("the draft reads CSD 78 / 74", (await value(ahmed, "target.csd")) === "78" && (await value(ahmed, "actual.csd")) === "74", "78 / 74", `${await value(ahmed, "target.csd")} / ${await value(ahmed, "actual.csd")}`);
+  check("the draft warns that the list continues", (await ahmed.locator('[data-warning="list_cut"]').count()) === 1, "a list_cut warning", await ahmed.locator("[data-warning]").count());
+  check("the first photo read 4 items", (await ahmed.locator("[data-item]").count()) === 4, "4", await ahmed.locator("[data-item]").count());
+  await ahmed.locator('input[data-photo="msl-gallery"]').setInputFiles(MSI_PAGE_2);
+  await readPhotos().click();
+  await ahmed.waitForFunction(() => document.querySelectorAll("[data-item]").length === 6, undefined, { timeout: 60000 });
+  check("the second photo completes the list: 6 items, the overlap counted once", (await ahmed.locator("[data-item]").count()) === 6, "6", await ahmed.locator("[data-item]").count());
+  check("the list-continues warning is gone", (await ahmed.locator('[data-warning="list_cut"]').count()) === 0, "no list_cut", await ahmed.locator('[data-warning="list_cut"]').count());
+  await ahmed.getByRole("button", { name: copy("msl.confirm"), exact: true }).click();
+  const result = ahmed.getByTestId("msl-result");
+  await result.waitFor({ timeout: 30000 });
+  const needed = (row) => result.locator(`tr[data-row="${row}"] [data-needed]`).getAttribute("data-needed");
+  check("CSD needs 1 more (74/78 → 75 at 95%)", (await needed("csd")) === "1", "1", await needed("csd"));
+  check("LRB needs 1 more (30/32 → 31 at 95%)", (await needed("lrb")) === "1", "1", await needed("lrb"));
+  check("Water is already met", (await needed("water")) === "0", "0", await needed("water"));
+  check("the total needs 1 more (111/117 → 112 at 95%)", (await needed("total")) === "1", "1", await needed("total"));
+  const picks = await result.locator('[data-pick][data-reason="needed"]').evaluateAll((els) => els.map((e) => e.getAttribute("data-pick")));
+  check("what to sell first: 830006 (LRB, larger gap) then 109012 (CSD)", JSON.stringify(picks) === JSON.stringify(["830006", "109012"]), '["830006","109012"]', JSON.stringify(picks));
+  has("the advice names the item to sell", plain(await result.getByTestId("msl-advice").innerText()), "830006");
+  for (const code of ["830006", "109012"]) await result.locator(`[data-pick="${code}"] input[type="checkbox"]`).check();
+  await result.getByRole("button", { name: copy("msl.result.saveSold"), exact: true }).click();
+  await result.locator('[role="status"]').waitFor({ timeout: 20000 });
+  has("saving shows TDP before and after (94.87% → 96.58%)", plain(await result.locator('[role="status"]').innerText()), copy("msl.result.saved").replace("{before}", "94.87%").replace("{after}", "96.58%"));
+
+  await goto(demo, "/admin/users");
+  await demo.locator("tr", { has: demo.locator("th", { hasText: "سامي" }) }).getByRole("button", { name: copy("admin.users.actions.newLink") }).click();
+  const samiInvite = await inviteIn(demo);
+  const sami = await newPage();
+  await acceptInvite(sami, samiInvite);
+  await goto(sami, "/app/team");
+  const teamMsl = plain(await sami.getByTestId("team-msl").innerText());
+  has("the supervisor sees Ahmed's MSI review", teamMsl, "أحمد");
+  check("the supervisor's line counts 1 review and 2 MSL items sold today", teamMsl.includes(copy("team.msl.today").replace("{visits}", "1").replace("{sold}", "2").split("+")[0]), "1 review, 2 sold", teamMsl);
+  await goto(demo, "/admin/msl");
+  const adminToday = plain(await demo.getByTestId("msl-today").innerText());
+  check("the admin's MSL page counts the visit and the 2 sold", adminToday.includes(copy("team.msl.today").replace("{visits}", "1").replace("{sold}", "2").split("+")[0]), "1 review, 2 sold", adminToday);
+  has("the admin sees the file's overall TDP", plain(await demo.getByTestId("msl-overall").innerText()), "%");
+  {
+    // The vision per-minute limit may be spent by the photos just read: wait out the minute once.
+    const postNotMsi = () => ahmed.evaluate(
+      async ({ b64 }) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const form = new FormData();
+        form.set("file", new Blob([bytes], { type: "image/jpeg" }), "msi.jpg");
+        const res = await fetch("/app/ai/msl-photo", { method: "POST", body: form, credentials: "same-origin", headers: { "x-requested-with": "ai" } });
+        return { status: res.status, body: await res.json().catch(() => null) };
+      },
+      { b64: readFileSync(MSI_NOT).toString("base64") },
+    );
+    let notMsi = await postNotMsi();
+    if (notMsi.status === 429 && notMsi.body?.reason === "rate_limited") {
+      await ahmed.waitForTimeout(61_000);
+      notMsi = await postNotMsi();
+    }
+    check("a photo of another screen is refused as not an MSI review", notMsi.status === 422 && notMsi.body?.reason === "not_msi", "422 not_msi", JSON.stringify(notMsi));
+    const otherMsl = await other.evaluate(async () => (await fetch("/app/msl", { credentials: "same-origin" })).status);
+    check("the other company's rep opens /app/msl without error", otherMsl === 200, "200", otherMsl);
+    await goto(other, "/app/msl");
+    lacks("the other company's rep sees none of this file's outlets", await body(other), "178441078235");
+  }
 
   // ---- Maintenance ran after the uploads and questions without trouble. ----
   step("Server log");

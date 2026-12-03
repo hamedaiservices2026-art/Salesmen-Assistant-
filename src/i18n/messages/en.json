@@ -87,7 +87,8 @@
     "groupsLabel": "Categories",
     "groupToday": "Today {amount} {unit}",
     "groupMonth": "Month {achieved} of {target} ({pct})",
-    "targetsCarried": "Targets carried from {month} until this month's are entered"
+    "targetsCarried": "Targets carried from {month} until this month's are entered",
+    "mslLink": "MSL / TDP: what to sell at this customer"
   },
   "assistant": {
     "title": "Assistant",
@@ -557,7 +558,8 @@
       "companies": "Companies",
       "incentives": "Mid-month incentives",
       "ai": "Artificial intelligence",
-      "statement": "Monthly statements"
+      "statement": "Monthly statements",
+      "msl": "MSL / TDP coaching"
     },
     "shell": {
       "navLabel": "Console sections",
@@ -1593,6 +1595,104 @@
         "coverage": "Coverage",
         "tips": "Selling tips"
       }
+    },
+    "msl": {
+      "title": "Must sell list and TDP",
+      "subtitle": "The company's TDP from the latest file, what is missing most, and the reps' coaching visits.",
+      "noFile": "No TDP file is applied yet. Upload the monthly 'TDP by SKU' export below or in Upload data.",
+      "file": "Active file: {name}",
+      "overall": "Overall TDP",
+      "ratio": "{actual} of {target} ({pct})",
+      "byCategory": "By category",
+      "uncategorised": "{count, plural, one {# MSL SKU has} other {# MSL SKUs have}} no category yet (counted in the total only).",
+      "outletsTitle": "Outlets (lowest TDP first)",
+      "cols": {
+        "outlet": "Outlet",
+        "route": "Route",
+        "compliant": "Compliant / MSL",
+        "tdp": "TDP"
+      },
+      "missingTitle": "SKUs most often missing",
+      "missingCols": {
+        "sku": "SKU",
+        "category": "Category",
+        "missing": "Outlets missing it"
+      },
+      "mapTitle": "SKU categories",
+      "mapHint": "SKUs whose category the file does not state. A guess from the description is shown; set the right one.",
+      "mapNone": "Every MSL SKU has its category from the file.",
+      "mapSave": "Save",
+      "mapUnset": "No category",
+      "mapSource": {
+        "map": "set by admin",
+        "description": "guessed from the description",
+        "none": "unknown"
+      },
+      "trendTitle": "Route TDP over the last files",
+      "trendEmpty": "The trend appears after the first file.",
+      "repsTitle": "Reps' MSI reviews this month (lowest TDP first)",
+      "repsEmpty": "No reviews this month yet.",
+      "settingsTitle": "Required TDP",
+      "required": "Required TDP % for the company",
+      "perCategory": "Per category (optional; empty = the company's figure)",
+      "save": "Save",
+      "saved": "Saved.",
+      "invalid": "Enter a percentage from 0 to 100.",
+      "upload": {
+        "title": "TDP by SKU (MSL)",
+        "hint": "The monthly 'TDP by SKU' export: one row per outlet and SKU. Check it first; it is applied only when every row is valid.",
+        "template": "Download the template",
+        "file": "Excel file (.xlsx)",
+        "check": "Check the file",
+        "apply": "Apply",
+        "checking": "Checking…",
+        "applying": "Applying…",
+        "preview": "{outlets} outlets · {mslSkus} MSL SKUs · {compliant} of {mslRows} MSL rows compliant",
+        "period": "Period {from} to {to}",
+        "fileTdp": "TDP stated in the file: {pct}",
+        "ok": "The file is valid. Press Apply to make it the active MSL list.",
+        "hasErrors": "{count, plural, one {# row has a problem} other {# rows have problems}}. Nothing is applied until the file is fixed.",
+        "applied": "Applied. The new file is the active MSL list; older files are kept for the trend.",
+        "missingCols": "Required columns not found: {columns}",
+        "row": "Row",
+        "column": "Column",
+        "reason": "Problem",
+        "more": "{count} more rows with problems are not shown.",
+        "readErrors": {
+          "not_xlsx": "This is not an Excel (.xlsx) file.",
+          "empty": "The file has no rows.",
+          "too_large": "The file is too large (4 MB, 20,000 rows at most).",
+          "no_header": "The header row was not found."
+        },
+        "reasons": {
+          "missing_outlet": "Outlet ID is empty",
+          "missing_sku": "SKU code is empty",
+          "bad_sku": "SKU code is not valid",
+          "bad_msl_flag": "MSL Flag must be Yes or No",
+          "missing_compliance": "Compliance is empty on an MSL row",
+          "bad_compliance": "Compliance must be Compliant or Non-Compliant",
+          "bad_volume": "Volume is not a number",
+          "duplicate_row": "The same outlet and SKU appear twice",
+          "too_long": "Value is too long",
+          "too_many_rows": "Too many rows"
+        },
+        "columns": {
+          "outletId": "Outlet ID",
+          "skuCode": "SKU Code",
+          "mslFlag": "MSL Flag",
+          "compliance": "Compliance",
+          "volume": "Volume"
+        },
+        "failures": {
+          "forbidden": "Only an admin can upload.",
+          "bad_request": "The upload was refused. Reload the page and try again.",
+          "failed": "The upload failed. Try again.",
+          "too_large": "The file is too large (4 MB at most).",
+          "no_file": "Choose a file first.",
+          "busy": "Another upload is running. Wait a moment."
+        },
+        "open": "Open the MSL page"
+      }
     }
   },
   "coverage": {
@@ -1643,6 +1743,18 @@
       "noMoney": "{n, plural, one {# day} other {# days}} closed with sales only (money not entered)",
       "repLabel": "{name}: today's standing",
       "coverageTitle": "Coverage"
+    },
+    "msl": {
+      "title": "TDP coaching this month",
+      "empty": "No MSI reviews by your reps this month.",
+      "today": "Today: {visits} reviews, {sold} MSL items sold, +{gained} TDP points",
+      "cols": {
+        "rep": "Rep",
+        "visits": "Reviews",
+        "avg": "Avg TDP before",
+        "soldToday": "Sold today",
+        "gainedToday": "Gained today"
+      }
     }
   },
   "notifications": {
@@ -1874,5 +1986,118 @@
       "title": "Close the day",
       "body": "Today's close is not recorded yet."
     }
+  },
+  "msl": {
+    "title": "Must sell list (TDP)",
+    "subtitle": "What to sell to reach the required TDP",
+    "photoTitle": "Photo of the MSI Review screen",
+    "photoHint": "At the customer, open MSI Review on the handheld and take 1 to 3 photos (scroll for the rest of the list).",
+    "trayLabel": "Photos to read",
+    "camera": "Camera",
+    "gallery": "From gallery",
+    "trayEmpty": "No photo yet (up to {max}).",
+    "trayCount": "{n} of {max} photos",
+    "thumb": "Photo {n}",
+    "removePhoto": "Remove photo {n}",
+    "read": "Read {n, plural, one {the photo} other {# photos}}",
+    "reading": "Reading…",
+    "maxPhotos": "At most {max} photos.",
+    "somePhotosFailed": "A photo could not be read; the others were.",
+    "aiOff": "Reading photos is not available now. Pick the customer below instead.",
+    "manualTitle": "No photo: pick the customer",
+    "searchLabel": "Customer code or name",
+    "search": "Search",
+    "noOutlets": "No customer found in the company's TDP file.",
+    "typeManually": "Type the figures myself",
+    "draftTitle": "Check what was read",
+    "draftHint": "Correct anything that differs from the screen. Nothing is guessed: an empty box was not readable.",
+    "customerCode": "Customer code",
+    "customerName": "Customer name",
+    "categoriesTitle": "Categories",
+    "category": "Category",
+    "target": "Target MSL",
+    "actual": "Actual MSL",
+    "tdp": "TDP%",
+    "addCategories": "Add the category rows",
+    "itemsTitle": "Items not bought yet",
+    "remainingOnScreen": "(screen says {n} remaining)",
+    "itemCode": "Item code",
+    "qty": "Qty",
+    "removeItem": "Remove item {code}",
+    "addItem": "Add an item",
+    "notOnList": "Not on the company's MSL list: it will not be counted.",
+    "noCatalog": "The company's MSL file is not uploaded yet, so item codes cannot be checked.",
+    "confirm": "Confirm and analyse",
+    "confirming": "Analysing…",
+    "startOver": "Start over",
+    "nextCustomer": "Next customer",
+    "requiredNote": "Company's required TDP: {pct}",
+    "warn": {
+      "listCut": "The list continues: {read} items read but the screen says {remaining} remaining. Add a photo of the rest of the list.",
+      "pctMismatch": "{label}: the screen shows {shown} but the counts give {computed}. Check the numbers.",
+      "totalMismatch": "The categories do not add up to the TOTAL row. Check the numbers.",
+      "unknownItems": "Not on the company's MSL list (not counted): {codes}",
+      "unreadableItems": "{count, plural, one {# row} other {# rows}} whose item code could not be read. Add them by hand if needed.",
+      "missingCount": "{label}: a number is missing.",
+      "noCategories": "No category table was read. Add the rows or take a photo showing the table.",
+      "customerMismatch": "The photos show different customers. Keep photos of one customer only."
+    },
+    "cat": {
+      "csd": "CSD",
+      "water": "Water",
+      "lrb": "LRB - Others",
+      "other": "Other"
+    },
+    "result": {
+      "title": "What to sell first",
+      "sell": "Order {count, plural, one {# item} other {# items}} from {category} to reach {pct}: {items}",
+      "sellNoItems": "{category} needs {count, plural, one {# more item} other {# more items}} to reach {pct}.",
+      "reached": "{category}: already reached.",
+      "short": "{category}: the visible list is {short} short of the requirement. Add a photo of the rest of the list.",
+      "noTarget": "{category}: no target on the screen.",
+      "total": "Total: {count, plural, one {# more item} other {# more items}} to reach {pct}.",
+      "totalReached": "Total: {pct} already reached.",
+      "listCut": "Only {read} of {remaining} remaining items were seen; the rest were not checked.",
+      "tableLabel": "TDP by category",
+      "cols": {
+        "category": "Category",
+        "current": "Now",
+        "required": "Required",
+        "needed": "To add"
+      },
+      "totalLabel": "TOTAL",
+      "done": "Reached",
+      "noTargetShort": "No target",
+      "picksTitle": "Sell these first",
+      "qty": "qty {qty}",
+      "lastTime": "(as last time)",
+      "needed": "needed",
+      "extra": "extra",
+      "sold": "Sold",
+      "saveSold": "Save what I sold",
+      "saved": "Saved. TDP {before} → {after}",
+      "savedPlain": "Saved.",
+      "unknown": "Not on the MSL list, not counted: {codes}",
+      "uncategorised": "On the MSL list without a category (the admin can set it): {codes}"
+    },
+    "errors": {
+      "failed": "The photo could not be read. Try again or pick the customer.",
+      "unreadable": "Nothing readable in the photo. Take it again, closer and straight.",
+      "blurry": "The photo is blurry. Hold still and take it again.",
+      "too_dark": "The photo is too dark.",
+      "not_msi": "This is not the MSI Review screen.",
+      "cut_off": "The screen is cut off. Fit the whole screen in the photo.",
+      "quota": "Today's photo limit is reached. Pick the customer instead.",
+      "rate_limited": "Too many requests right now. Try again in a minute.",
+      "busy": "Another photo is being read. Try again in a moment.",
+      "too_large": "The photo is too large.",
+      "unsupported_type": "This file is not a photo the app can read.",
+      "company_off": "Photo reading is off for your company. Pick the customer instead.",
+      "no_notice": "Accept the short notice first.",
+      "empty": "Nothing to analyse yet.",
+      "invalid": "The figures could not be checked. Start over.",
+      "notInFile": "This customer is not in the company's TDP file."
+    },
+    "homeLink": "MSL / TDP: what to sell at this customer"
   }
 }

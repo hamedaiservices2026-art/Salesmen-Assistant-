@@ -139,6 +139,8 @@ Pilot setup on a real database (no demo data): the owner via `/setup` (with `SET
 
 Next (plan 4): push notifications, install guide, offline use (including a queue for a confirmed close), a scheduled job for `runMaintenance` and a mobile supervisor view.
 
+Built (MSL / TDP, 2026-12-02): the rep photographs the handheld's **MSI Review** screen at `/app/msl` (1 to 3 photos when the list continues, or no photo: pick the customer from the TDP file), checks the draft, and gets the TDP per category, how many MSL items reach the required TDP (default 95%) and which to sell first. The admin uploads the monthly "TDP by SKU" export at `/admin/uploads` and sets the required TDP and the category map at `/admin/msl`; the supervisor sees his reps' reviews on `/app/team`. Migration 0025. The MSI photo is deleted as soon as it is read. See [docs/msl.md](docs/msl.md).
+
 - Design: `docs/superpowers/specs/2026-11-14-salesman-assistant-design.md`
 - Plans: `docs/superpowers/plans/`
 

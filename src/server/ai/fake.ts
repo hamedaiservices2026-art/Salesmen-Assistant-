@@ -3,6 +3,7 @@ import { PHOTO_MAX_PIXELS, PHOTO_MAX_SIDE, sniffImage } from "@/domain/files";
 import { loadSharp } from "@/server/files/sharp";
 import salesbuzz from "@/domain/ai/fixtures/salesbuzz-2026-11-30.json";
 import { AiError, type AiProvider, type ChatRequest, type TextResult } from "./types";
+import { fakeMslReply, MSL_PROMPT_FIRST_LINE } from "./fake-msl";
 
 // The deterministic, offline provider used by every test and end-to-end run. A pure function of its
 // request: no randomness, no clock, no network. It is reachable only through `getProviders` when the
@@ -271,6 +272,8 @@ export function fakeProvider(): AiProvider {
     acceptsAudio: () => true,
     async vision(req, signal) {
       checkSignal(signal);
+      // MSL coaching: an MSI Review photo (fake-msl.ts), recognised by its prompt.
+      if (req.system.startsWith(MSL_PROMPT_FIRST_LINE)) return text(await fakeMslReply(req.image));
       return text(await visionReply(req.image));
     },
     async stt(req, signal) {
