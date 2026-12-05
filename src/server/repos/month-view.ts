@@ -100,6 +100,23 @@ async function loadDayAmounts(ctx: Ctx, start: ISODate, end: ISODate) {
   return { closedDates, amounts };
 }
 
+/**
+ * Selling-day counts for the pace. The month's figures include a close made today (a draft too, since
+ * drafts count in the totals), so today then counts as a day gone: the expected figure is for the same
+ * days as the achieved one. With nothing closed today the days before today are used, as the achieved
+ * figure covers exactly those.
+ */
+export async function countsWithToday(ctx: Ctx, selling: ISODate[], today: ISODate) {
+  const base = dayCounts(selling, today);
+  if (!selling.includes(today)) return base;
+  const [row] = await ctx.db
+    .select({ id: s.dailyCloses.id })
+    .from(s.dailyCloses)
+    .where(and(eq(s.dailyCloses.companyId, ctx.companyId), eq(s.dailyCloses.userId, ctx.userId), eq(s.dailyCloses.date, today)))
+    .limit(1);
+  return row ? { total: base.total, elapsed: base.elapsed + 1, left: base.left - 1 } : base;
+}
+
 export async function getMonthView(
   ctx: Ctx,
   opts: { year: number; month: number; today: ISODate },
@@ -112,6 +129,7 @@ export async function getMonthView(
     getCompanyPrefs(ctx),
   ]);
   const counts = dayCounts(cal.selling, today);
+  const paceCounts = await countsWithToday(ctx, cal.selling, today);
   const selling = new Set(cal.selling);
 
   const lines: LineView[] = totals.lines.map((l) => {
@@ -133,7 +151,7 @@ export async function getMonthView(
       ...l,
       target,
       achieved,
-      pace: computePace({ target, achieved, ...counts, behindPct: prefs.behindPct }),
+      pace: computePace({ target, achieved, ...paceCounts, behindPct: prefs.behindPct }),
       nextDayRequired: nextDayRequired(Math.max(0, target - achieved), cal.selling, today),
       days: cal.dates.map((date) => {
         const amount = days.amounts.get(`${l.lineId}|${date}`) ?? null;

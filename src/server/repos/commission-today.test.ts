@@ -123,3 +123,27 @@ describe("R26: a figure too large to compute degrades instead of throwing", () =
     expect(oct).toMatchObject({ commission: null, tooLarge: true });
   });
 });
+
+describe("pace compares like with like: a close made today counts today as a day gone", () => {
+  it("expected moves from the days before today to the days through today once today has a close", async () => {
+    const today = "2026-11-14";
+    const opts = { year: 2026, month: 11, today };
+    const open = await getMonthView(yousef(), opts);
+    const bevOpen = open.lines.find((l) => l.lineId === "bev")!;
+    expect(bevOpen.target).toBeGreaterThan(0);
+    expect(bevOpen.pace.expected).toBe(Math.floor((2 * bevOpen.target * 11 + 26) / 52)); // 11 of 26 days before today
+    await closeOn(today, "confirmed", 100);
+    const closed = await getMonthView(yousef(), opts);
+    const bev = closed.lines.find((l) => l.lineId === "bev")!;
+    expect(bev.pace.expected).toBe(Math.floor((2 * bev.target * 12 + 26) / 52)); // 12 of 26 days through today
+    expect(closed.counts).toEqual(open.counts); // the day number on the page does not move
+  });
+
+  it("a draft close today counts too, as it does in the totals", async () => {
+    const today = "2026-11-14";
+    await closeOn(today, "draft", 100);
+    const v = await getMonthView(yousef(), { year: 2026, month: 11, today });
+    const bev = v.lines.find((l) => l.lineId === "bev")!;
+    expect(bev.pace.expected).toBe(Math.floor((2 * bev.target * 12 + 26) / 52));
+  });
+});
