@@ -273,3 +273,23 @@ describe("migration 0026 collections by type", () => {
     expect(rows.rows.map((r) => Object.fromEntries(Object.entries(r as object).map(([k, v]) => [k, Number(v)])))).toEqual([{ collections: 1900000, collected_cash: 0, collected_pos: 0, collected_transfer: 0 }]);
   }, 30_000);
 });
+
+describe("migration 0027 Kinza total by name", () => {
+  it("makes a Kinza line created with another code the sum of its company's beverage sizes, and no other line", async () => {
+    const db = await createTestDbAt("0026_collection_types");
+    await db.execute(sql`insert into companies (id, name, selling_weekdays) values ('c1', 'Co', '{6,0,1,2,3,4}'), ('c2', 'Co 2', '{6,0,1,2,3,4}')`);
+    await db.execute(sql`insert into target_lines (id, company_id, code, name_ar, name_en, name_ur, unit, kind, group_code, size_ml) values
+      ('c1-185', 'c1', 'can185', 'كينزا 185 مل', 'Kinza 185 ml', 'x', 'cases', 'sales', 'beverage', 185),
+      ('c1-k', 'c1', 'kinza_total', 'كينزا', 'Kinza', 'x', 'cases', 'sales', null, null),
+      ('c1-food', 'c1', 'food', 'أغذية', 'Food', 'x', 'value', 'sales', 'food', null),
+      ('c2-k', 'c2', 'kinza_total', 'كينزا', 'Kinza', 'x', 'cases', 'sales', null, null)`);
+    await migrateRest(db);
+    const rows = (await db.execute(sql`select id, sum_of_group from target_lines order by id`)) as unknown as { rows: { id: string; sum_of_group: string | null }[] };
+    expect(rows.rows).toEqual([
+      { id: "c1-185", sum_of_group: null },
+      { id: "c1-food", sum_of_group: null },
+      { id: "c1-k", sum_of_group: "beverage" },
+      { id: "c2-k", sum_of_group: null }, // no beverage lines to sum in that company
+    ]);
+  }, 30_000);
+});

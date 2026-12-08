@@ -42,6 +42,7 @@ const RowSchema = z
     packIssue: z.boolean().optional(),
     category: z.string().max(60).optional(),
     milli: z.number().int().min(0).max(100_000_000_000).optional(),
+    qtyMilli: z.number().int().min(0).max(100_000_000_000).optional(),
   })
   .strict();
 

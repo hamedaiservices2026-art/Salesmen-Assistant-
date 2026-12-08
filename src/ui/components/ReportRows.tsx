@@ -87,7 +87,7 @@ export function ReportRows({
                 <bdi dir="auto">{westernDigits(r.name)}</bdi>
               </p>
               <p className="m-0 text-[13px] font-semibold text-ink-2">
-                {r.milli !== undefined ? t("qtyCases", { qty: milliText(r.milli) }) : t(r.unit === "pack" ? "qtyPack" : "qtyCarton", { qty: r.qty })}
+                {r.milli !== undefined ? t("qtyCases", { qty: milliText(r.milli) }) : r.qtyMilli !== undefined ? t("qtyCarton", { qty: milliText(r.qtyMilli) }) : t(r.unit === "pack" ? "qtyPack" : "qtyCarton", { qty: r.qty })}
                 {r.value !== null && <> · {t("value", { value: money(r.value) })}</>}
                 {(r.seen ?? 1) > 1 && <> · {t("seenTwice")}</>}
                 {(r.conflict?.length ?? 0) > 0 && <span className="text-alert"> · {t("conflict", { other: r.conflict!.map((q) => (r.milli !== undefined ? milliText(q) : String(q))).join(", ") })}</span>}

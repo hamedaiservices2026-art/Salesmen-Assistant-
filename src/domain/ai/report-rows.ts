@@ -45,6 +45,8 @@ export type ReportRow = {
   category?: string;
   /** Sales Summary rows: the converted cases exactly, in thousandths (`42.6667` → 42667); `qty` is it rounded half up. */
   milli?: number;
+  /** A Carton row with a fraction of a carton (`0.25`, `0.5`): the exact quantity in thousandths; `qty` is it rounded half up. Food comes in part cartons. */
+  qtyMilli?: number;
 };
 
 export type RowMatch = "pattern" | "size" | "group" | "rep";
@@ -185,7 +187,7 @@ function readUnit(raw: string | null | undefined): RowUnit | null {
 
 /**
  * The rows, footer and problem of a photo reply, or null when the reply has none of them in a
- * usable shape. A row without a name, or with a quantity that is not a whole number, is dropped
+ * usable shape. A row without a name, or with a quantity that is not a number (a part carton such as 0.25 is kept exactly), is dropped
  * (`dropped` counts them); the name is cut to 120 characters; confidence is clamped to 0..1.
  */
 export function readPhotoRows(raw: unknown): { rows: ReportRow[]; footer: ReportFooter; problem: PhotoProblem | null; dropped: number } | null {
@@ -195,16 +197,19 @@ export function readPhotoRows(raw: unknown): { rows: ReportRow[]; footer: Report
   let dropped = 0;
   for (const r of parsed.data.rows ?? []) {
     const name = cleanText(r.name, NAME_MAX);
-    const qty = readQty(r.qty);
-    if (name === "" || qty === null) {
+    const milli = readMilli(r.qty);
+    const unit = readUnit(r.unit);
+    // A part carton (0.25) is a real quantity; a part pack is not.
+    if (name === "" || milli === null || (milli % 1000 !== 0 && unit === "pack")) {
       dropped += 1;
       continue;
     }
-    const unit = readUnit(r.unit);
+    const qty = casesOfMilli(milli);
     const confidence = clamp01(r.confidence);
     rows.push({
       name,
       qty,
+      ...(milli % 1000 !== 0 ? { qtyMilli: milli } : {}),
       unit: unit ?? "carton",
       value: readMoney(r.value ?? null),
       confidence: unit === null ? Math.min(confidence, 0.5) : confidence,
@@ -263,6 +268,20 @@ export function itemKey(name: string): string {
   return normaliseArabic(name)
     .replace(/(?<=[\d\s\p{L}])\s*x\s*(?=\d)/gu, " ")
     .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+const WEIGHT_RE = /\d\s*(?:جرام|غرام|جم|غم|كجم|كيلو|كيلوجرام|gm|gr|g|kg)(?![\p{L}])/u;
+const FOOD_WORDS = [
+  "زيت", "زيتون", "طحين", "حلاو", "سمن", "عسل", "مربي", "دبس", "خل", "صلصه", "معجون", "سكر", "ارز", "دقيق", "عدس", "فول", "حمص",
+  "تمر", "شوفان", "معكرونه", "مكرونه", "شاي", "قهوه", "نسكافيه", "بسكويت", "كاتشب", "مايونيز", "مخلل", "جبن", "حليب", "لبن", "قشطه",
+  "ملح", "بهارات", "سمسم", "فستق", "بقول", "حبوب", "نشا", "خميره", "كاكاو", "شوكولاته", "كيك", "عصيدة", "بن ",
+];
+/** A name that is a food by its weight (`250 جرام`, `250جم`) or a common food word. Never a drink: a drink has no weight and none of these words. */
+export function looksLikeFood(name: string): boolean {
+  const text = normaliseArabic(name);
+  if (WEIGHT_RE.test(text)) return true;
+  const words = text.split(" ");
+  return FOOD_WORDS.some((w) => words.some((x) => x === w || x === `ال${w}` || (w.length >= 4 && x.startsWith(w))));
 }
 
 /** The package size a row's name gives in ml (`250مل`, `320 ml`, `1.5 لتر`), or null. */
@@ -361,6 +380,10 @@ function findLine(row: ReportRow, lines: readonly MatchLine[], patterns: readonl
   }
   if (best) return best.codes.size === 1 ? { lineCode: [...best.codes][0]!, matchedBy: "pattern" } : { lineCode: null, matchedBy: null };
 
+  // A weight (`250 جرام`) or a food word (زيت, طحينة) says food, even when the name also carries a volume (`175 مل`).
+  const foodLines = lines.filter((l) => l.kind === "sales" && l.groupCode === "food");
+  if (foodLines.length === 1 && looksLikeFood(row.name)) return { lineCode: foodLines[0]!.code, matchedBy: "group" };
+
   const sales = lines.filter((l) => l.kind === "sales" && l.unit === "cases");
   const size = sizeOfName(row.name);
   if (size !== null) {
@@ -399,7 +422,7 @@ export function mergeRows(photos: readonly (readonly MatchedRow[])[]): MatchedRo
       }
       const kept = out[at]!;
       const seen = (kept.seen ?? 1) + 1;
-      const same = kept.milli !== undefined || r.milli !== undefined ? kept.milli === r.milli : kept.qty === r.qty;
+      const same = kept.milli !== undefined || r.milli !== undefined ? kept.milli === r.milli : (kept.qtyMilli ?? kept.qty * 1000) === (r.qtyMilli ?? r.qty * 1000);
       if (same) {
         const value = kept.value ?? r.value;
         out[at] = { ...(r.confidence > kept.confidence ? { ...kept, ...r, lineCode: kept.lineCode, matchedBy: kept.matchedBy } : kept), value, seen };
@@ -458,6 +481,8 @@ export function lineFigures(rows: readonly MatchedRow[], lines: readonly MatchLi
       else f.amount += r.value;
     } else if (r.milli !== undefined) {
       f.milli += r.milli;
+    } else if (r.qtyMilli !== undefined && r.unit === "carton") {
+      f.milli += r.qtyMilli; // part cartons add up exactly and are rounded once per line
     } else if (r.unit === "pack") {
       f.packs += r.qty;
       f.packRows += r.qty;
@@ -535,7 +560,7 @@ export function reportWarnings(report: DraftReport, figures: readonly LineFromRo
   const out: ReportWarning[] = [];
   const rows = report.rows;
   if (report.footer.totalQty !== null && rows.length > 0) {
-    const sum = rows.reduce((s, r) => s + r.qty * 100, 0);
+    const sum = rows.reduce((s, r) => s + (r.qtyMilli !== undefined ? Math.round(r.qtyMilli / 10) : r.qty * 100), 0);
     if (sum !== report.footer.totalQty) out.push({ kind: "qty_total", footer: report.footer.totalQty, rows: sum });
   }
   if (report.footer.totalValue !== null && rows.length > 0 && rows.every((r) => r.value !== null)) {
