@@ -1440,7 +1440,45 @@
         },
         "aside": "Last {count}"
       },
-      "columnsLabel": "Columns"
+      "columnsLabel": "Columns",
+      "reps": {
+        "title": "Reps and supervisors",
+        "hint": "Create rep and supervisor accounts from an Excel file. Check the file first: you see the accounts or each row's problems. The file is applied entirely or not at all.",
+        "limits": "Up to 200 accounts per file, largest file 1 MB. Each login is unique: a phone number or lowercase English letters.",
+        "check": "Check the file",
+        "create": "Create the accounts",
+        "ready": "{count, plural, one {# account} other {# accounts}} ready to create. Nothing has been created yet.",
+        "refused": "No account was created. The file has {count, plural, one {# problem} other {# problems}}; fix them and check the file again.",
+        "created": "{count, plural, one {# account created} other {# accounts created}}",
+        "once": "The invite links are shown here once only and are not kept. Download the sheet now and send each person his link. For a new link later, use the Reps page. Each link works for 7 days.",
+        "download": "Download the links sheet",
+        "previewLabel": "Accounts to create",
+        "companyLanguage": "company language",
+        "roles": {
+          "rep": "Rep",
+          "supervisor": "Supervisor"
+        },
+        "cols": {
+          "name": "Name",
+          "login": "Login",
+          "role": "Role",
+          "supervisor": "Supervisor",
+          "language": "Language",
+          "link": "Invite link"
+        },
+        "reasons": {
+          "missing": "The cell is empty",
+          "invalid_login": "The login is not valid: 3 to 32 lowercase English letters, digits, . _ or -",
+          "invalid_role": "The role must be rep or supervisor",
+          "invalid_language": "The language must be ar, en or ur",
+          "name_too_long": "The name is longer than 100 characters",
+          "duplicate": "The login appears twice in the file",
+          "taken": "This login is already in use",
+          "unknown_supervisor": "No active supervisor with this login in your company or in the file",
+          "supervisor_not_for_supervisor": "A supervisor has no supervisor; leave the cell empty",
+          "too_many_rows": "The file has more than 200 accounts"
+        }
+      }
     },
     "policies": {
       "title": "Company policies",
