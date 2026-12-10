@@ -28,7 +28,7 @@ export function errorClass(e: unknown): string {
 /**
  * A message with anything that could be personal or secret taken out, then cut to 160 characters:
  * quoted text, `key=(value)` details (Postgres puts row values there), e-mail addresses, URLs
- * (only the host is kept), long hex/ids/tokens and every run of digits. What is left is the shape
+ * (only the host is kept), long hex/ids/tokens, every run of digits and any non-ASCII text. What is left is the shape
  * of the message ("duplicate key value violates unique constraint …"), enough to group it.
  */
 export function scrubMessage(raw: unknown): string {
@@ -41,6 +41,8 @@ export function scrubMessage(raw: unknown): string {
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<id>")
     .replace(/\b[A-Za-z0-9_-]{24,}\b/g, "<id>")
     .replace(/\d+/g, "#")
+    // Words in another script (an Arabic or Urdu name, a customer) are never kept.
+    .replace(/[^\x00-\x7F]+/g, "…")
     .replace(/\s+/g, " ")
     .trim();
   return m.length > MESSAGE_MAX ? `${m.slice(0, MESSAGE_MAX - 1)}…` : m;

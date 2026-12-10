@@ -69,6 +69,9 @@ pnpm e2e:ai      # the AI features with the offline fake provider: photo and voi
 | `pnpm admin:create-owner <email> <name>` | Creates the platform owner and prints his `/admin/invite/<token>` link (valid 7 days). Run again for a new link. |
 | `pnpm db:pilot <company id or exact name>` | Adds the six pilot lines (Kinza 185, 250, 320 ml with category and size, 250 ml with 5 packs per case, Kinza, Food, Coverage) and a draft November 2026 scheme to an existing company. Safe to run twice. |
 | `pnpm e2e`, `pnpm e2e:admin`, `pnpm e2e:ai` | Browser end-to-end runs on a temporary database (see above). |
+| `pnpm db:export [file]` | Writes the whole database (`DATABASE_URL`, or the local PGlite folder) to a gzipped NDJSON file in `backups/`, with a row count per table and a checksum. PIN and password hashes, sessions, invite links and push subscriptions are left out and listed in the file. Prints no connection string and no row. See [docs/BACKUP-RESTORE.md](docs/BACKUP-RESTORE.md). |
+| `pnpm db:verify-export <file>` | Checks an export: format, row count per table and checksum; prints the counts. |
+| `pnpm db:restore <file>` | Loads a verified export into an empty database (refuses one that has a company), after creating its tables. For a restore rehearsal on a scratch project. |
 | `AI_SMOKE=1 pnpm ai:smoke` | Opt-in check of the real AI providers with your keys: lists the models each key can use and makes one tiny call per job. It makes real, possibly billed, requests, so it never runs in tests or CI (it refuses when `CI` is set). Prints no key and no response body. |
 | `node scripts/make-fixtures.mjs` | Regenerates the two sample report images in `scripts/fixtures/` (committed; only needed if you change them). |
 | `node scripts/admin-screenshot.mjs <path> <out.png> [--locale ar\|en\|ur] [--as owner\|admin] [--create-company]` | Signs in to the admin console with the demo credentials of a local seed and saves a 1440x1000 screenshot of `<path>`. `BASE_URL` defaults to `http://localhost:3000`. |
@@ -106,6 +109,7 @@ Upload templates: `/admin/uploads` offers a downloadable `.xlsx` template for ea
 | `SUPABASE_URL` | `https://<ref>.supabase.co`, for `STORAGE_DRIVER=supabase`. |
 | `SUPABASE_SERVICE_ROLE_KEY` | The Supabase server key (`sb_secret_...`, or a legacy `service_role` key) for `STORAGE_DRIVER=supabase`. Server only; never `NEXT_PUBLIC_*`. |
 | `STORAGE_BUCKET` | The private bucket name. Default `private-files`. The app never creates buckets or public links. |
+| `RESEND_API_KEY`, `ALERT_EMAIL` | Optional error emails to the owner: both set, a new kind of server error sends at most one email an hour (kind of error and route only, never user data). Unset: silent; `/admin/health` explains how to switch it on. `ALERT_FROM` sets a Resend-verified sender (default Resend's test sender). Server only. |
 | `SETUP_TOKEN` | Switches on the one-time owner setup page `/setup` (for an owner who cannot run `pnpm admin:create-owner`). At least 32 random characters; unset or shorter = off. The page answers 404 while off and forever once any owner exists. Set it in Vercel (Production), redeploy, open `/setup`, create the owner, then delete it and redeploy. See [docs/DEPLOY.md](docs/DEPLOY.md) section 3. |
 
 ## Local database warning

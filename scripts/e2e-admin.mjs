@@ -789,6 +789,68 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   await admin.locator('[role="status"]', { hasText: copy("admin.schemes.save.saved") }).first().waitFor({ timeout: 20000 });
   await gotoDec(admin, "/admin/schemes?ym=2026-10");
   check("the server accepts and stores the plan as October's draft (7 parts)", (await admin.locator('section[id^="card-"]').count()) === 7, 7, await admin.locator('section[id^="card-"]').count());
+
+  // ---- Plan 4 F: the owner's health page, the access review, retention and deleting a person's data. ----
+  step("Health page: the owner's only; the daily job, settings present / not set, no values");
+  await gotoDec(owner, "/admin/health");
+  const health = await body(owner);
+  has("the owner sees the health page", health, copy("admin.health.title"));
+  has("the daily job that ran above is shown as finished", health, copy("admin.health.cron.ok"));
+  has("the database is reachable", health, copy("admin.health.db.ok").split(" (")[0]);
+  has("without the alert keys the page explains how to switch emails on", health, "ALERT_EMAIL");
+  check("no setting value is shown (the cron secret)", !health.includes(CRON_SECRET), "no secret", "secret shown");
+  await gotoDec(demo, "/admin/health");
+  check("a company admin is turned away from the health page", path(demo) !== "/admin/health", "not /admin/health", demo.url());
+
+  step("Access review: the admin's people, sign out everywhere, turn off and back on");
+  await gotoDec(demo, "/admin/access");
+  let access = await body(demo);
+  has("the admin's access list shows his reps", access, "ahmed");
+  check("and never another company's people", !access.includes("other-rep"), "no other-rep", "other-rep shown");
+  await gotoDec(ahmed, "/app");
+  check("Ahmed is signed in before", path(ahmed) === "/app", "/app", ahmed.url());
+  await Promise.all([
+    demo.waitForURL(/done=signedOut/, { timeout: 20000 }),
+    demo.locator('tr[data-login="ahmed"] button', { hasText: copy("admin.access.signOut") }).click(),
+  ]);
+  has("the admin is told every device was signed out", await body(demo), copy("admin.access.done.signedOut"));
+  await gotoDec(ahmed, "/app");
+  check("Ahmed's phone is signed out", path(ahmed) === "/signin", "/signin", ahmed.url());
+  await Promise.all([demo.waitForURL(/done=disabled/, { timeout: 20000 }), demo.locator('tr[data-login="omar"] button', { hasText: copy("admin.access.disable") }).click()]);
+  has("Omar is turned off", await body(demo), copy("admin.access.done.disabled"));
+  await Promise.all([demo.waitForURL(/done=enabled/, { timeout: 20000 }), demo.locator('tr[data-login="omar"] button', { hasText: copy("admin.access.enable") }).click()]);
+  has("and back on (reversible)", await body(demo), copy("admin.access.done.enabled"));
+  await gotoDec(owner, "/admin/access");
+  access = await body(owner);
+  has("the owner's access list shows company admins", access, "admin@demo.test");
+  check("and no reps", !/\bahmed\b/.test(access.replace(/ahmed@/g, "")), "no reps", "rep shown");
+
+  step("Privacy: retention saved; a rep's personal data deleted, his figures kept");
+  await gotoDec(demo, "/admin/privacy");
+  await demo.fill('input[name="draftDays"]', "10");
+  await Promise.all([demo.waitForURL(/saved=1/, { timeout: 20000 }), demo.locator('form:has(input[name="draftDays"]) button[type="submit"]').click()]);
+  check("the retention choice is kept", (await demo.inputValue('input[name="draftDays"]')) === "10", "10", await demo.inputValue('input[name="draftDays"]'));
+  await gotoDec(demo, "/admin/statement?rep=yousef&ym=2026-11");
+  const figuresOf = (text) => (text.match(/\d[\d,.]*/g) ?? []).join(" ");
+  const before = figuresOf(await demo.locator("main").innerText());
+  await gotoDec(demo, "/admin/privacy");
+  await demo.selectOption('select[name="userId"]', "yousef");
+  await demo.fill('input[name="confirm"]', "khaled");
+  await Promise.all([demo.waitForURL(/eraseError=confirm/, { timeout: 20000 }), demo.locator('form:has(input[name="confirm"]) button[type="submit"]').click()]);
+  has("a login that does not match is refused", await body(demo), copy("admin.privacy.erase.errors.confirm"));
+  await demo.selectOption('select[name="userId"]', "yousef");
+  await demo.fill('input[name="confirm"]', "yousef");
+  await Promise.all([demo.waitForURL(/erased=1/, { timeout: 20000 }), demo.locator('form:has(input[name="confirm"]) button[type="submit"]').click()]);
+  has("the admin is told the data was deleted", await body(demo), copy("admin.privacy.erase.done"));
+  await gotoDec(demo, "/admin/users");
+  const usersAfter = await body(demo);
+  check("the users list no longer shows his name or login", !usersAfter.includes("يوسف") && !/\byousef\b/.test(usersAfter), "no يوسف / yousef", squash(usersAfter).slice(0, 300));
+  has("he is listed as Former rep", usersAfter, "Former rep");
+  await gotoDec(demo, "/admin/statement?rep=yousef&ym=2026-11");
+  const after = figuresOf(await demo.locator("main").innerText());
+  check("his November statement figures are unchanged", after === before, before.slice(0, 200), after.slice(0, 200));
+  await gotoDec(demo, "/admin/access");
+  has("the account log records the deletion", await body(demo), copy("admin.access.audit.actions.erase_personal_data"));
 }
 
 async function cleanup() {

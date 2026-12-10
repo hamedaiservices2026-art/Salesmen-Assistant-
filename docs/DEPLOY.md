@@ -235,3 +235,12 @@ Push is **off and invisible** until the keys below are set. Nothing else depends
 - The run uses one time for every company: a company in a time zone far from Riyadh gets the brief at another local hour.
 - A phone that uninstalled the app or blocked notifications is removed when the push service says so (404/410). Any other push failure is counted and ignored: the app never waits on push.
 - The job's answer holds counts only (companies, notifications, sent, failed, removed, and the sweep's counts).
+
+## 11. Operations and safety (plan 4 F)
+
+- **Health page.** Signed in as the owner, open **System health** (`/admin/health`): server errors of the last 24 hours and 7 days, AI failures, fallbacks and rate limits, the database and its migrations, the last daily job, and which settings are present (yes / no only, never values). Company admins cannot open it.
+- **Error emails (optional).** Add `RESEND_API_KEY` (a key from resend.com) and `ALERT_EMAIL` (your address) as Production variables and redeploy. At most one email an hour, only when a new kind of error appears; it names the kind and the route, never user data. Without them nothing is sent and the health page says so. Resend's test sender only delivers to the address of your Resend account; set `ALERT_FROM` to a sender on a domain you verified in Resend to use another address.
+- **After deploying:** delete `SETUP_TOKEN` (the health page marks it "Check this" while it is set) and rotate any AI key that was ever pasted into a chat or a document.
+- **Access review.** **Account access** (`/admin/access`): the owner sees every admin and owner account, an admin his company's people; each with last sign-in and signed-in devices, "Sign out everywhere" and "Turn off / Turn on" (reversible). Check it once a month.
+- **Backups.** Weekly `pnpm db:export` from your computer and a monthly restore rehearsal: [BACKUP-RESTORE.md](BACKUP-RESTORE.md).
+- **Privacy.** Retention choices and "Delete a person's data on request": **Privacy and data** (`/admin/privacy`), see [PRIVACY.md](PRIVACY.md).

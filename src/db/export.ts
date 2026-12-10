@@ -143,7 +143,7 @@ export type VerifyResult =
 export async function readExport(
   file: string,
   onTable?: (table: string, columns: string[]) => Promise<void> | void,
-  onRow?: (table: string, row: unknown) => Promise<void> | void,
+  onRow?: (table: string, rowJson: string) => Promise<void> | void,
 ): Promise<VerifyResult> {
   const lines = createInterface({ input: createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity });
   const hash = createHash("sha256");
@@ -176,7 +176,9 @@ export async function readExport(
         if (obj.t !== current) return { ok: false, problem: `a row of ${obj.t} outside its table` };
         counts[current] = (counts[current] ?? 0) + 1;
         total++;
-        await onRow?.(current, obj.r);
+        // The row's JSON exactly as written (not re-serialised), so a large bigint keeps every digit.
+        const prefix = `{"t":${JSON.stringify(obj.t)},"r":`;
+        await onRow?.(current, line.startsWith(prefix) && line.endsWith("}") ? line.slice(prefix.length, -1) : JSON.stringify(obj.r));
       } else return { ok: false, problem: "an unknown line" };
     }
   } catch (e) {
@@ -231,7 +233,7 @@ export async function restoreFromFile(run: Runner, file: string): Promise<{ tabl
   if (unknown.length > 0) throw new Error(`the target database lacks tables (${unknown.join(", ")}): run the app or its migrations on it first`);
 
   // Rows are kept in memory per table (a pilot database is small), then loaded in dependency order.
-  const data = new Map<string, unknown[]>();
+  const data = new Map<string, string[]>();
   await readExport(file, (t) => void data.set(t, []), (t, row) => void data.get(t)!.push(row));
   const selfRef = new Set(
     (
@@ -250,7 +252,7 @@ export async function restoreFromFile(run: Runner, file: string): Promise<{ tabl
       const rows = data.get(table)!;
       const step = selfRef.has(table) ? Math.max(rows.length, 1) : 500;
       for (let i = 0; i < rows.length; i += step) {
-        await run(`insert into ${ident(table)} select * from json_populate_recordset(null::${ident(table)}, $1::json)`, [JSON.stringify(rows.slice(i, i + step))]);
+        await run(`insert into ${ident(table)} select * from json_populate_recordset(null::${ident(table)}, $1::json)`, [`[${rows.slice(i, i + step).join(",")}]`]);
       }
       loaded[table] = rows.length;
     }

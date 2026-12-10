@@ -25,8 +25,6 @@ export type AccessRow = {
   self: boolean;
 };
 
-const scopeOf = (ctx: Ctx) => (ctx.role === "owner" ? OWNER_SCOPE : ADMIN_SCOPE);
-
 /** The accounts the caller may review: an admin his company's reps, supervisors and admins; the owner every admin and owner. */
 export async function listAccess(ctx: Ctx, now: Date = new Date()): Promise<AccessRow[]> {
   assertRole(ctx, ["admin", "owner"]);

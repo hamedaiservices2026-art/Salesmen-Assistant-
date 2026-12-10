@@ -1886,8 +1886,8 @@
       "who": {
         "title": "Who can see what",
         "rep": "A rep: his own figures, closes, photos and assistant chat.",
-        "supervisor": "A supervisor: the figures, closes and report photos of his own reps; never their assistant chat.",
-        "admin": "A company admin: every figure, close and report photo of his company; never the assistant chat; never another company.",
+        "supervisor": "A supervisor: the figures and closes of his own reps and their return photos; never their report photos or assistant chat.",
+        "admin": "A company admin: every figure and close of his company and the return photos; never report photos or the assistant chat; never another company.",
         "owner": "The platform owner: companies, their admins, and the error and AI counts on the health page; not reps' figures."
       }
     }
