@@ -2,7 +2,8 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { groupName, groupTotals, lineName } from "@/domain/lines";
-import { formatAmount } from "@/domain/money";
+import { groupRef } from "@/domain/commission/groups";
+import { formatAmount, type Unit } from "@/domain/money";
 import type { Locale } from "@/i18n/config";
 import { getTargetGrid, listTargetChanges } from "@/server/admin/targets";
 import { requireRole } from "@/server/auth/guard";
@@ -47,12 +48,21 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
   const amountText = (amount: number | null, unit: Parameters<typeof formatAmount>[1]) =>
     amount === null ? t("changes.none") : `${formatAmount(amount, unit)}`;
 
-  const columns = grid.lines.map((l) => ({
-    lineId: l.lineId,
-    name: lineName(l, locale),
-    unitText: unitLabel(tAll, l.unit, prefs.currency),
-  }));
-  const unitOf = new Map(grid.lines.map((l) => [l.lineId, l.unit]));
+  const columns = [
+    ...grid.lines.map((l) => ({
+      lineId: l.lineId,
+      name: lineName(l, locale),
+      unitText: unitLabel(tAll, l.unit, prefs.currency),
+    })),
+    // A category's own target (B2), optional: an empty cell keeps the sum of its sizes.
+    ...grid.groups.map((g) => ({
+      lineId: groupRef(g.code),
+      name: t("categoryColumn", { name: groupName(g.code, locale) }),
+      unitText: unitLabel(tAll, g.unit, prefs.currency),
+      placeholder: t("categoryPlaceholder"),
+    })),
+  ];
+  const unitOf = new Map<string, Unit>([...grid.lines.map((l) => [l.lineId, l.unit] as const), ...grid.groups.map((g) => [groupRef(g.code), g.unit] as const)]);
   // A cell without the month's own target starts from the carried one, so saving the grid creates
   // the month's rows (until then the reps' screens use the carried figures anyway).
   const shown = { ...grid.carried, ...grid.amounts };
@@ -63,12 +73,13 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
       return [key, formatAmount(amount, unitOf.get(lineId) ?? "cases")];
     }),
   );
-  // Category targets per rep: the sum of each category's line targets (computed, never stored).
+  // Category targets per rep: the category's own target when set (B2), else the sum of its line targets.
   const groupRows = grid.reps.map((r) => {
     const amounts = new Map(grid.lines.map((l) => [l.lineId, shown[`${r.id}|${l.lineId}`] ?? 0]));
-    return { rep: r, groups: groupTotals(grid.lines, amounts) };
+    const own = new Map(grid.groups.flatMap((g) => { const v = shown[`${r.id}|${groupRef(g.code)}`]; return v === undefined ? [] : [[g.code, v] as const]; }));
+    return { rep: r, groups: groupTotals(grid.lines.filter((l) => l.kind === "sales"), amounts, new Map(), own) };
   });
-  const groupCols = groupRows[0]?.groups.map((g) => ({ code: g.groupCode, unit: g.unit })) ?? [];
+  const groupCols = grid.groups.map((g) => ({ code: g.code, unit: g.unit }));
   const prev = shiftMonth(period, -1);
   const next = shiftMonth(period, 1);
   const flip = "rtl:-scale-x-100";
@@ -116,6 +127,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
       </Card>
       {groupCols.length > 0 && grid.reps.length > 0 && (
         <Card title={t("groups.title", { month: monthName(period) })} aside={t("groups.aside")} className="overflow-hidden">
+          <p className="m-0 mx-5 mb-3 text-[13.5px] text-ink-2">{t("groups.note")}</p>
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("groups.title", { month: monthName(period) })}>
             <table className="w-full border-collapse text-[14px]">
               <thead>
@@ -135,8 +147,20 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
                     {groupCols.map((c) => {
                       const g = groups.find((x) => x.groupCode === c.code);
                       return (
-                        <td key={c.code} className="whitespace-nowrap px-4 py-2.5 tabular-nums text-ink">
-                          {g ? formatAmount(g.total, g.unit) : "—"}
+                        <td key={c.code} className="whitespace-nowrap px-4 py-2.5 align-top tabular-nums text-ink">
+                          {g ? (
+                            <>
+                              <span className="block font-semibold">{formatAmount(g.target, g.unit)}</span>
+                              {g.targetSet && (
+                                <span className={`block text-[12.5px] ${g.target !== g.targetSum ? "font-semibold text-alert" : "text-ink-2"}`}>
+                                  {t("groups.own")} · {t("groups.sum", { sum: formatAmount(g.targetSum, g.unit) })}
+                                  {g.target !== g.targetSum && <> · {t("groups.differs")}</>}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                       );
                     })}
@@ -167,7 +191,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
                   <tr key={i} className="border-b border-line last:border-b-0">
                     <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-ink-2">{stamp.format(c.at)}</td>
                     <td className="px-4 py-2.5 font-semibold text-ink">{c.repName}</td>
-                    <td className="px-4 py-2.5 text-ink">{c.lineName}</td>
+                    <td className="px-4 py-2.5 text-ink">{c.category ? t("changes.category", { name: c.lineName }) : c.lineName}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-ink-2" dir="ltr">
                       {formatYm(c)}
                     </td>

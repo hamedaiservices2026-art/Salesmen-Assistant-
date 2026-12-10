@@ -111,7 +111,7 @@ export async function getTeamBoard(ctx: Ctx, opts: { today: ISODate }): Promise<
         closedToday: d.view.hasClosedToday,
         lastClose: lastClose.get(d.r.id) ?? null,
         daysWithoutMoney: noMoney.get(d.r.id) ?? 0,
-        entries: boardEntries(lines, counts, prefs.behindPct),
+        entries: boardEntries(lines, counts, prefs.behindPct, d.view.groupTargets),
       });
     }
   }

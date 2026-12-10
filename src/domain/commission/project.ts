@@ -8,9 +8,15 @@ function copyFocus(input: SchemeInput): SchemeInput["focus"] {
   return Object.fromEntries(Object.entries(input.focus).map(([id, f]) => [id, { ...f }]));
 }
 
-/** The categories carried over unchanged: a category's metric is always read from its (projected) lines. */
-function withGroups(input: SchemeInput): Pick<SchemeInput, "groups"> {
-  return input.groups === undefined ? {} : { groups: Object.fromEntries(Object.entries(input.groups).map(([k, v]) => [k, [...v]])) };
+/**
+ * The categories (and their own targets) carried over unchanged: a category's achieved is always
+ * read from its (projected) lines.
+ */
+function withGroups(input: SchemeInput): Pick<SchemeInput, "groups" | "groupTargets"> {
+  return {
+    ...(input.groups === undefined ? {} : { groups: Object.fromEntries(Object.entries(input.groups).map(([k, v]) => [k, [...v]])) }),
+    ...(input.groupTargets === undefined ? {} : { groupTargets: { ...input.groupTargets } }),
+  };
 }
 
 /**

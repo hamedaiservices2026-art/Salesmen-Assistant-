@@ -112,7 +112,7 @@ export async function getStatement(ctx: Ctx, opts: { year: number; month: number
     sumOfGroup: l.sumOfGroup,
     active: activeIds.has(l.lineId),
   }));
-  const sections = statementSections(lines, shown.targets, shown.achieved);
+  const sections = statementSections(lines, shown.targets, shown.achieved, shown.groupTargets);
   const groups = groupTotals(lines, new Map()).map((g) => ({ groupCode: g.groupCode, unit: g.unit }));
 
   const closeOf = new Map(closes.map((c) => [c.date, c]));

@@ -1,4 +1,5 @@
 import { schemeGroupMembers, schemeGroups, type LineKind } from "@/domain/lines";
+import { groupCodeOf, groupRef } from "@/domain/commission/groups";
 // Internal loaders shared by the rep repos. Every query is scoped to ctx.companyId and,
 // for per-rep rows, ctx.userId.
 import { and, asc, eq, gte, inArray, lte, sql } from "drizzle-orm";
@@ -61,6 +62,8 @@ export type MonthTotals = {
   coverage: Map<string, CoverageInfo>;
   /** Targets carried from an earlier month (the month's own are not entered yet): the latest such month, or null. */
   targetsFrom: { year: number; month: number } | null;
+  /** The rep's category targets set apart from the sum of their lines (plan 4 B2), by category code; resolved like `targets`. */
+  groupTargets: Map<string, number>;
 };
 
 export function monthBounds(year: number, month: number): { start: ISODate; end: ISODate; dates: ISODate[] } {
@@ -122,26 +125,47 @@ export async function loadLines(ctx: Ctx, opts: { includeInactive?: boolean } = 
  * line carried from the latest earlier month's row. Only an active line is carried; a month's own row
  * always counts. A present key with 0 is a stored zero, a missing key is no target. `from`: the latest
  * month a target was carried from, or null when none was.
+ *
+ * Category targets (plan 4 B2, `category_targets`) are resolved in the same pass, as if each were a
+ * line named `group:<code>`: a month with any row of its own (a line's or a category's) uses only its
+ * own, so a category target never outlives the month's line targets and a later month's line targets
+ * never mix with an earlier month's category target. `activeIds` holds the line ids and the
+ * `group:<code>` references that may be carried.
  */
 export async function loadTargets(
   ctx: Ctx,
   year: number,
   month: number,
-  activeLineIds?: ReadonlySet<string>,
-): Promise<{ targets: Map<string, number>; from: { year: number; month: number } | null }> {
-  const rows = await ctx.db
-    .select({ lineId: s.targets.lineId, year: s.targets.year, month: s.targets.month, amount: s.targets.amount })
-    .from(s.targets)
-    .where(
-      and(
-        eq(s.targets.companyId, ctx.companyId),
-        eq(s.targets.userId, ctx.userId),
-        lte(sql`${s.targets.year} * 100 + ${s.targets.month}`, monthKey(year, month)),
+  activeIds?: ReadonlySet<string>,
+): Promise<{ targets: Map<string, number>; groupTargets: Map<string, number>; from: { year: number; month: number } | null }> {
+  const upTo = monthKey(year, month);
+  const [lineRows, groupRows] = await Promise.all([
+    ctx.db
+      .select({ lineId: s.targets.lineId, year: s.targets.year, month: s.targets.month, amount: s.targets.amount })
+      .from(s.targets)
+      .where(and(eq(s.targets.companyId, ctx.companyId), eq(s.targets.userId, ctx.userId), lte(sql`${s.targets.year} * 100 + ${s.targets.month}`, upTo))),
+    ctx.db
+      .select({ groupCode: s.categoryTargets.groupCode, year: s.categoryTargets.year, month: s.categoryTargets.month, amount: s.categoryTargets.amount })
+      .from(s.categoryTargets)
+      .where(
+        and(
+          eq(s.categoryTargets.companyId, ctx.companyId),
+          eq(s.categoryTargets.userId, ctx.userId),
+          lte(sql`${s.categoryTargets.year} * 100 + ${s.categoryTargets.month}`, upTo),
+        ),
       ),
-    );
-  const usable = activeLineIds ? rows.filter((r) => (r.year === year && r.month === month) || activeLineIds.has(r.lineId)) : rows;
+  ]);
+  const rows = [...lineRows, ...groupRows.map((r) => ({ lineId: groupRef(r.groupCode), year: r.year, month: r.month, amount: r.amount }))];
+  const usable = activeIds ? rows.filter((r) => (r.year === year && r.month === month) || activeIds.has(r.lineId)) : rows;
   const resolved = resolveTargets(usable, year, month);
-  return { targets: new Map([...resolved].map(([id, t]) => [id, t.amount])), from: carriedFrom(resolved, year, month) };
+  const targets = new Map<string, number>();
+  const groupTargets = new Map<string, number>();
+  for (const [id, t] of resolved) {
+    const code = groupCodeOf(id);
+    if (code === null) targets.set(id, t.amount);
+    else groupTargets.set(code, t.amount);
+  }
+  return { targets, groupTargets, from: carriedFrom(resolved, year, month) };
 }
 
 /** Per-line sums over the rep's closes dated within [start, end], whatever their status. */
@@ -233,23 +257,27 @@ export async function loadMonthTotals(
     loadFocus(ctx, start, end),
     latestCoverage(ctx, year, month),
   ]);
-  const activeIds = new Set((active ?? lines).map((l) => l.lineId));
-  const { targets, from: targetsFrom } = await loadTargets(ctx, year, month, activeIds);
+  const activeLines = active ?? lines;
+  const activeIds = new Set([...activeLines.map((l) => l.lineId), ...schemeGroups(activeLines).map((g) => groupRef(g.code))]);
+  const { targets, groupTargets, from: targetsFrom } = await loadTargets(ctx, year, month, activeIds);
   for (const l of lines) {
     if (l.kind !== "coverage") continue;
     const c = coverage.get(l.lineId);
     targets.set(l.lineId, c?.total ?? 0);
     achieved.set(l.lineId, c?.covered ?? 0);
   }
-  return { lines, targets, achieved, focus, coverage, targetsFrom };
+  return { lines, targets, achieved, focus, coverage, targetsFrom, groupTargets };
 }
 
 export function schemeInput(t: MonthTotals): SchemeInput {
   // Categories a component can name (`group:<code>`): the month's lines grouped. Left out when there
   // are none, so the input of a company without categories is exactly what it was before them.
   const groups = schemeGroups(t.lines);
+  // Category targets set apart from the sum (B2), only for the month's categories; none: left out, as before.
+  const own = groups.filter((g) => t.groupTargets.has(g.code));
   return {
     ...(groups.length > 0 ? { groups: schemeGroupMembers(groups) } : {}),
+    ...(own.length > 0 ? { groupTargets: Object.fromEntries(own.map((g) => [g.code, t.groupTargets.get(g.code)!])) } : {}),
     lines: Object.fromEntries(
       t.lines.map((l) => [
         l.lineId,

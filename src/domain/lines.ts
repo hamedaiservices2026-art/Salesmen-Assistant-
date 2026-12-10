@@ -78,23 +78,30 @@ export function sizeLabel(sizeMl: number | null | undefined): string | null {
   return typeof sizeMl === "number" && sizeMl > 0 ? `${sizeMl} ml` : null;
 }
 
-export type GroupTotal = { groupCode: string; unit: Unit; lineIds: string[]; total: number; target: number };
+/**
+ * `target` is the category's target: its own (`targetSet`, plan 4 B2) when one is set, else
+ * `targetSum`, the sum of its lines' targets.
+ */
+export type GroupTotal = { groupCode: string; unit: Unit; lineIds: string[]; total: number; target: number; targetSum: number; targetSet: boolean };
 
 /**
  * The group subtotals of `lines` (in first-seen order): the sum of each group's lines' amounts and
  * targets. A group whose lines are counted in different units has no subtotal (cases and money do
- * not add up). Lines without a group are left out. Integer arithmetic only.
+ * not add up). Lines without a group are left out. Integer arithmetic only. `groupTargets`: the
+ * category targets set apart from the sum (code → amount, a 0 included); a group without one keeps
+ * the sum.
  */
 export function groupTotals(
   lines: readonly { lineId: string; unit: Unit; groupCode?: string | null; sumOfGroup?: string | null }[],
   amounts: ReadonlyMap<string, number> | Readonly<Record<string, number>>,
   targets: ReadonlyMap<string, number> | Readonly<Record<string, number>> = new Map(),
+  groupTargets: ReadonlyMap<string, number> | Readonly<Record<string, number>> = new Map(),
 ): GroupTotal[] {
   const read = (m: ReadonlyMap<string, number> | Readonly<Record<string, number>>, k: string): number => {
     const v = m instanceof Map ? m.get(k) : Object.hasOwn(m, k) ? (m as Record<string, number>)[k] : undefined;
     return typeof v === "number" && Number.isSafeInteger(v) ? v : 0;
   };
-  const out = new Map<string, GroupTotal & { mixed: boolean }>();
+  const out = new Map<string, { groupCode: string; unit: Unit; lineIds: string[]; total: number; target: number; mixed: boolean }>();
   for (const l of lines) {
     // A total line (the Kinza total) is the group's sum already: never counted in it again.
     if (!l.groupCode || l.sumOfGroup) continue;
@@ -105,7 +112,16 @@ export function groupTotals(
     g.target += read(targets, l.lineId);
     out.set(l.groupCode, g);
   }
-  return [...out.values()].filter((g) => !g.mixed && g.lineIds.length > 0).map((g) => ({ groupCode: g.groupCode, unit: g.unit, lineIds: g.lineIds, total: g.total, target: g.target }));
+  const setOf = (code: string): number | undefined => {
+    const v = groupTargets instanceof Map ? groupTargets.get(code) : Object.hasOwn(groupTargets, code) ? (groupTargets as Record<string, number>)[code] : undefined;
+    return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
+  };
+  return [...out.values()]
+    .filter((g) => !g.mixed && g.lineIds.length > 0)
+    .map((g) => {
+      const set = setOf(g.groupCode);
+      return { groupCode: g.groupCode, unit: g.unit, lineIds: g.lineIds, total: g.total, target: set ?? g.target, targetSum: g.target, targetSet: set !== undefined };
+    });
 }
 
 /** A category a commission component can name (`group:<code>`): its single unit and its lines. */

@@ -197,6 +197,13 @@
       "when": 1796748040441,
       "tag": "0027_kinza_total_by_name",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796909582975,
+      "tag": "0029_category_targets",
+      "breakpoints": true
     }
   ]
 }

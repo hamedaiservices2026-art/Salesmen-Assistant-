@@ -125,7 +125,14 @@ export async function StatementView({ st, locale, currency }: { st: Statement; l
                   })}
                   {sec.subtotal && (
                     <tr className="bg-canvas print:bg-white">
-                      <th scope="row" className={`${td} text-start font-bold`}>{t("subtotal", { group: cat })}</th>
+                      <th scope="row" className={`${td} text-start font-bold`}>
+                        {t("subtotal", { group: cat })}
+                        {sec.subtotal.targetSet && (
+                          <span className="block text-[12px] font-normal text-ink-2">
+                            {t("categoryTargetSet", { sum: formatAmount(sec.subtotal.targetSum, sec.subtotal.unit) })}
+                          </span>
+                        )}
+                      </th>
                       <td className={`${td} font-bold`}>{amount(sec.subtotal.target, sec.subtotal.unit)}</td>
                       <td className={`${td} font-bold`}>{amount(sec.subtotal.achieved, sec.subtotal.unit)}</td>
                       <td className={`${td} font-bold`}>{pct(sec.subtotal.pct)}</td>

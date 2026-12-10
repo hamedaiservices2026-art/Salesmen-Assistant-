@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { componentLabel } from "@/domain/commission";
 import { focusName } from "@/domain/focus";
 import { categoryRefs, groupName, lineName } from "@/domain/lines";
-import type { Currency, Unit } from "@/domain/money";
+import { formatAmount, type Currency, type Unit } from "@/domain/money";
 import { safeCellText } from "@/domain/statement";
 import ar from "@/i18n/messages/ar.json";
 import type { Statement } from "@/server/repos/statement";
@@ -66,6 +66,8 @@ export async function buildStatementWorkbook(st: Statement, opts: { currency: Cu
       const u = sec.subtotal.unit;
       const row = summary.addRow([text(cat), st_("subtotal", { group: cat }), unitText(u), cellNumber(sec.subtotal.target, u), cellNumber(sec.subtotal.achieved, u), sec.subtotal.pct ?? ""]);
       row.font = { bold: true };
+      // A category target set on its own (B2): say so, with the sum of its sizes, so the two can be compared.
+      if (sec.subtotal.targetSet) summary.addRow([text(cat), st_("categoryTargetSet", { sum: formatAmount(sec.subtotal.targetSum, u) })]);
     }
   }
   summary.addRow([]);

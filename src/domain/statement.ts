@@ -61,7 +61,8 @@ export type StatementSection = {
   groupCode: string | null;
   lines: SectionRow[];
   /** The category's subtotal (the sum of its lines, not counting a total line); null for the lines without a category or a mixed-unit category. */
-  subtotal: { unit: Unit; target: number; achieved: number; pct: number | null } | null;
+  /** `targetSet`: the target is the category's own (B2), not the sum of its lines (`targetSum`). */
+  subtotal: { unit: Unit; target: number; achieved: number; pct: number | null; targetSum: number; targetSet: boolean } | null;
 };
 
 /**
@@ -73,13 +74,15 @@ export function statementSections(
   lines: readonly SectionLine[],
   targets: ReadonlyMap<string, number>,
   achieved: ReadonlyMap<string, number>,
+  /** Category targets set apart from the sum (B2), code → amount; the subtotal's target is that one when set. */
+  groupTargets: ReadonlyMap<string, number> = new Map(),
 ): StatementSection[] {
   const row = (lineId: string): SectionRow => {
     const target = targets.get(lineId) ?? 0;
     const a = achieved.get(lineId) ?? 0;
     return { lineId, target, achieved: a, pct: pctOfTarget(a, target) };
   };
-  const totals = new Map(groupTotals(lines, achieved, targets).map((g) => [g.groupCode, g]));
+  const totals = new Map(groupTotals(lines, achieved, targets, groupTargets).map((g) => [g.groupCode, g]));
   const order: string[] = [];
   const byGroup = new Map<string, string[]>();
   const totalLines = new Map<string, string[]>();
@@ -104,7 +107,7 @@ export function statementSections(
     return {
       groupCode: g,
       lines: [...byGroup.get(g)!, ...(totalLines.get(g) ?? [])].map(row),
-      subtotal: t ? { unit: t.unit, target: t.target, achieved: t.total, pct: pctOfTarget(t.total, t.target) } : null,
+      subtotal: t ? { unit: t.unit, target: t.target, achieved: t.total, pct: pctOfTarget(t.total, t.target), targetSum: t.targetSum, targetSet: t.targetSet } : null,
     };
   });
   if (ungrouped.length > 0) out.push({ groupCode: null, lines: ungrouped.map(row), subtotal: null });

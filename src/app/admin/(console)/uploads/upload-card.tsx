@@ -61,6 +61,7 @@ export function UploadCard({ kind }: { kind: "targets" | "daily" }) {
       <form onSubmit={submit} className="flex flex-col gap-4 px-5 pb-5">
         <input type="hidden" name="kind" value={kind} />
         <p className="m-0 text-[14px] leading-relaxed text-ink-2">{t(`${kind}.hint`)}</p>
+        {kind === "targets" && <p className="m-0 text-[13px] leading-relaxed text-ink-2">{t("targets.categoryHint")}</p>}
         <p className="m-0 text-[13.5px] text-ink-2">
           {t("columnsLabel")}:{" "}
           <bdi dir="ltr" className="font-semibold text-ink">

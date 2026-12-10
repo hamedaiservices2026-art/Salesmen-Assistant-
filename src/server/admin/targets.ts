@@ -4,7 +4,8 @@ import { carriedFrom as latestCarried, monthKey, resolveTargets } from "@/domain
 import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/db/client";
 import * as s from "@/db/schema";
-import { lineName } from "@/domain/lines";
+import { groupCodeOf, groupRef } from "@/domain/commission/groups";
+import { groupName, lineName, schemeGroups } from "@/domain/lines";
 import { AMOUNT_MAX, maxAmountFor, type Unit } from "@/domain/money";
 import { assertRole } from "@/server/auth/roles";
 import type { Ctx } from "@/server/ctx";
@@ -13,6 +14,12 @@ import { loadLines, type LineInfo } from "@/server/repos/month-data";
 export type TargetGrid = {
   reps: { id: string; name: string; login: string }[];
   lines: LineInfo[];
+  /**
+   * The categories a rep may hold a target of their own for (plan 4 B2): the company's active sales
+   * categories in one unit (`schemeGroups`). Their cells are keyed `${userId}|group:<code>` in
+   * `amounts` and `carried`; a missing key means the category's target is the sum of its lines.
+   */
+  groups: { code: string; unit: Unit; lineIds: string[] }[];
   /** Keyed by `${userId}|${lineId}`; a missing key means no target. */
   amounts: Record<string, number>;
   /**
@@ -45,6 +52,8 @@ export type TargetChangeRow = {
   newAmount: number | null;
   source: "form" | "excel";
   byName: string;
+  /** A category target change (plan 4 B2): `lineName` is then the category's name. */
+  category: boolean;
 };
 
 export const targetKey = (userId: string, lineId: string) => `${userId}|${lineId}`;
@@ -56,7 +65,7 @@ export { AMOUNT_MAX };
 /** The reps (and supervisors, who also carry targets) and sales and collection lines of one month, with the amounts set. */
 export async function getTargetGrid(ctx: Ctx, period: { year: number; month: number }): Promise<TargetGrid> {
   assertRole(ctx, ["admin"]);
-  const [reps, lines, rows] = await Promise.all([
+  const [reps, lines, lineRows, groupRows] = await Promise.all([
     ctx.db
       .select({ id: s.users.id, name: s.users.name, login: s.users.login })
       .from(s.users)
@@ -67,9 +76,21 @@ export async function getTargetGrid(ctx: Ctx, period: { year: number; month: num
       .select({ userId: s.targets.userId, lineId: s.targets.lineId, year: s.targets.year, month: s.targets.month, amount: s.targets.amount })
       .from(s.targets)
       .where(and(eq(s.targets.companyId, ctx.companyId), lte(sql`${s.targets.year} * 100 + ${s.targets.month}`, monthKey(period.year, period.month)))),
+    ctx.db
+      .select({ userId: s.categoryTargets.userId, groupCode: s.categoryTargets.groupCode, year: s.categoryTargets.year, month: s.categoryTargets.month, amount: s.categoryTargets.amount })
+      .from(s.categoryTargets)
+      .where(
+        and(
+          eq(s.categoryTargets.companyId, ctx.companyId),
+          lte(sql`${s.categoryTargets.year} * 100 + ${s.categoryTargets.month}`, monthKey(period.year, period.month)),
+        ),
+      ),
   ]);
+  // Category targets resolve with the line targets, as `loadTargets` does for the rep's own screens.
+  const rows = [...lineRows, ...groupRows.map((r) => ({ userId: r.userId, lineId: groupRef(r.groupCode), year: r.year, month: r.month, amount: r.amount }))];
   const own = rows.filter((r) => r.year === period.year && r.month === period.month);
-  const active = new Set(lines.map((l) => l.lineId));
+  const groups = schemeGroups(lines).map((g) => ({ code: g.code, unit: g.unit, lineIds: g.lineIds }));
+  const active = new Set([...lines.map((l) => l.lineId), ...groups.map((g) => groupRef(g.code))]);
   const carried: Record<string, number> = {};
   let carriedFrom: { year: number; month: number } | null = null;
   for (const rep of reps) {
@@ -84,6 +105,7 @@ export async function getTargetGrid(ctx: Ctx, period: { year: number; month: num
   return {
     reps,
     lines: lines.filter((l) => l.kind !== "coverage"),
+    groups,
     amounts: Object.fromEntries(own.map((r) => [targetKey(r.userId, r.lineId), r.amount])),
     carried,
     carriedFrom,
@@ -127,7 +149,10 @@ async function applyIn(db: Db, ctx: Ctx, input: ApplyTargetsInput): Promise<Appl
   // yet, so two saves creating the same one would both insert; this lock also fixes the lock order.
   await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`targets|${ctx.companyId}|${year}|${month}`}))`);
 
-  const userIds = [...new Set([...wanted.values()].map((e) => e.userId))];
+  // A `group:<code>` entry is a category target (plan 4 B2); everything else names a line.
+  const groupWanted = new Map([...wanted].filter(([, e]) => e.lineId.startsWith("group:")));
+  for (const k of groupWanted.keys()) wanted.delete(k);
+  const userIds = [...new Set([...wanted.values(), ...groupWanted.values()].map((e) => e.userId))];
   const lineIds = [...new Set([...wanted.values()].map((e) => e.lineId))];
   // LOCK ORDER: users and lines are share-locked (FOR KEY SHARE) in id order before anything is
   // written, one query after the other, so the foreign-key checks of the inserts below cannot
@@ -145,12 +170,25 @@ async function applyIn(db: Db, ctx: Ctx, input: ApplyTargetsInput): Promise<Appl
       )
       .orderBy(asc(s.users.id))
       .for("key share");
-  const lines = await db
-      .select({ id: s.targetLines.id, kind: s.targetLines.kind, unit: s.targetLines.unit })
+  const lines =
+    lineIds.length === 0
+      ? []
+      : await db
+          .select({ id: s.targetLines.id, kind: s.targetLines.kind, unit: s.targetLines.unit })
+          .from(s.targetLines)
+          .where(and(eq(s.targetLines.companyId, ctx.companyId), eq(s.targetLines.active, true), inArray(s.targetLines.id, lineIds)))
+          .orderBy(asc(s.targetLines.id))
+          .for("key share");
+  // The categories a target may be set for: the company's active sales categories in one unit.
+  const groupUnit = new Map<string, Unit>();
+  if (groupWanted.size > 0) {
+    const all = await db
+      .select({ lineId: s.targetLines.id, unit: s.targetLines.unit, kind: s.targetLines.kind, groupCode: s.targetLines.groupCode, sumOfGroup: s.targetLines.sumOfGroup })
       .from(s.targetLines)
-      .where(and(eq(s.targetLines.companyId, ctx.companyId), eq(s.targetLines.active, true), inArray(s.targetLines.id, lineIds)))
-      .orderBy(asc(s.targetLines.id))
-      .for("key share");
+      .where(and(eq(s.targetLines.companyId, ctx.companyId), eq(s.targetLines.active, true)))
+      .orderBy(asc(s.targetLines.sort), asc(s.targetLines.id));
+    for (const g of schemeGroups(all)) groupUnit.set(g.code, g.unit);
+  }
   const userOk = new Set(users.map((u) => u.id));
   const kindOf = new Map(lines.map((l) => [l.id, l.kind]));
   const unitOf = new Map(lines.map((l) => [l.id, l.unit]));
@@ -161,7 +199,14 @@ async function applyIn(db: Db, ctx: Ctx, input: ApplyTargetsInput): Promise<Appl
     else if (kindOf.get(e.lineId) === "coverage") errors[key] = "coverage_line";
     else if (e.amount !== null && (typeof e.amount !== "number" || !Number.isSafeInteger(e.amount) || e.amount < 0 || e.amount > maxAmountFor(unitOf.get(e.lineId) ?? "value"))) errors[key] = "invalid";
   }
+  for (const [key, e] of groupWanted) {
+    const code = groupCodeOf(e.lineId);
+    const unit = code === null ? undefined : groupUnit.get(code);
+    if (!userOk.has(e.userId) || unit === undefined) errors[key] = "not_found";
+    else if (e.amount !== null && (typeof e.amount !== "number" || !Number.isSafeInteger(e.amount) || e.amount < 0 || e.amount > maxAmountFor(unit))) errors[key] = "invalid";
+  }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
+  if (wanted.size === 0) return { ok: true, changed: await applyGroupTargets(db, ctx, input, groupWanted) };
 
   // Lock the month's rows of these reps so two saves at once take turns and each logs the right old amount.
   const existing = await db
@@ -233,7 +278,70 @@ async function applyIn(db: Db, ctx: Ctx, input: ApplyTargetsInput): Promise<Appl
     });
     changed += 1;
   }
+  changed += await applyGroupTargets(db, ctx, input, groupWanted);
   return { ok: true, changed };
+}
+
+/**
+ * Writes the checked category targets (keys `userId|group:<code>`) of one month, inside the caller's
+ * transaction and after its month lock: rows locked in (user, code) order, only changes written, each
+ * logged in `target_changes` with its `group_code`. Returns how many changed.
+ */
+async function applyGroupTargets(db: Db, ctx: Ctx, input: ApplyTargetsInput, groupWanted: Map<string, TargetEntry>): Promise<number> {
+  if (groupWanted.size === 0) return 0;
+  const { year, month } = input;
+  const entries = [...groupWanted.values()].map((e) => ({ userId: e.userId, code: groupCodeOf(e.lineId)!, amount: e.amount }));
+  const userIds = [...new Set(entries.map((e) => e.userId))];
+  const codes = [...new Set(entries.map((e) => e.code))];
+  const existing = await db
+    .select({ id: s.categoryTargets.id, userId: s.categoryTargets.userId, groupCode: s.categoryTargets.groupCode, amount: s.categoryTargets.amount })
+    .from(s.categoryTargets)
+    .where(
+      and(
+        eq(s.categoryTargets.companyId, ctx.companyId),
+        eq(s.categoryTargets.year, year),
+        eq(s.categoryTargets.month, month),
+        inArray(s.categoryTargets.userId, userIds),
+        inArray(s.categoryTargets.groupCode, codes),
+      ),
+    )
+    .orderBy(asc(s.categoryTargets.userId), asc(s.categoryTargets.groupCode))
+    .for("update");
+  const current = new Map(existing.map((r) => [`${r.userId}|${r.groupCode}`, r]));
+  let changed = 0;
+  const ordered = entries.sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+  for (const e of ordered) {
+    const old = current.get(`${e.userId}|${e.code}`);
+    const oldAmount = old?.amount ?? null;
+    if (oldAmount === e.amount) continue;
+    if (e.amount === null) {
+      await db.delete(s.categoryTargets).where(and(eq(s.categoryTargets.id, old!.id), eq(s.categoryTargets.companyId, ctx.companyId)));
+    } else if (old) {
+      await db
+        .update(s.categoryTargets)
+        .set({ amount: e.amount, updatedAt: new Date() })
+        .where(and(eq(s.categoryTargets.id, old.id), eq(s.categoryTargets.companyId, ctx.companyId)));
+    } else {
+      // The month lock (taken by the caller) makes a concurrent insert of the same row impossible.
+      await db.insert(s.categoryTargets).values({ id: randomUUID(), companyId: ctx.companyId, userId: e.userId, year, month, groupCode: e.code, amount: e.amount });
+    }
+    await db.insert(s.targetChanges).values({
+      id: randomUUID(),
+      companyId: ctx.companyId,
+      userId: e.userId,
+      lineId: null,
+      groupCode: e.code,
+      year,
+      month,
+      oldAmount,
+      newAmount: e.amount,
+      source: input.source,
+      changedBy: ctx.userId,
+      uploadId: input.uploadId ?? null,
+    });
+    changed += 1;
+  }
+  return changed;
 }
 
 async function updateAmount(db: Db, ctx: Ctx, id: string, amount: number): Promise<void> {
@@ -254,6 +362,7 @@ export async function listTargetChanges(ctx: Ctx, opts: { limit: number }): Prom
       at: s.targetChanges.createdAt,
       repName: rep.name,
       line: s.targetLines,
+      groupCode: s.targetChanges.groupCode,
       year: s.targetChanges.year,
       month: s.targetChanges.month,
       oldAmount: s.targetChanges.oldAmount,
@@ -264,20 +373,32 @@ export async function listTargetChanges(ctx: Ctx, opts: { limit: number }): Prom
     .from(s.targetChanges)
     .innerJoin(rep, and(eq(rep.id, s.targetChanges.userId), eq(rep.companyId, ctx.companyId)))
     .innerJoin(by, and(eq(by.id, s.targetChanges.changedBy), eq(by.companyId, ctx.companyId)))
-    .innerJoin(s.targetLines, and(eq(s.targetLines.id, s.targetChanges.lineId), eq(s.targetLines.companyId, ctx.companyId)))
+    // A category target change has no line (`group_code` instead).
+    .leftJoin(s.targetLines, and(eq(s.targetLines.id, s.targetChanges.lineId), eq(s.targetLines.companyId, ctx.companyId)))
     .where(eq(s.targetChanges.companyId, ctx.companyId))
     .orderBy(desc(s.targetChanges.createdAt), desc(s.targetChanges.id))
     .limit(limit);
-  return rows.map((r) => ({
+  // A line change whose line is not the company's is never shown (the inner join did that before categories).
+  const groupUnits = new Map<string, Unit>();
+  if (rows.some((r) => r.line === null && r.groupCode !== null)) {
+    for (const g of schemeGroups(await loadLines(ctx, { includeInactive: true }))) groupUnits.set(g.code, g.unit);
+  }
+  return rows.flatMap((r): TargetChangeRow[] => {
+    if (r.line) return [{ ...base(r), lineName: lineName(r.line, ctx.locale), unit: r.line.unit, category: false }];
+    if (r.groupCode === null) return [];
+    return [{ ...base(r), lineName: groupName(r.groupCode, ctx.locale), unit: groupUnits.get(r.groupCode) ?? "cases", category: true }];
+  });
+}
+
+function base(r: { at: Date; repName: string; year: number; month: number; oldAmount: number | null; newAmount: number | null; source: "form" | "excel"; byName: string }) {
+  return {
     at: r.at,
     repName: r.repName,
-    lineName: lineName(r.line, ctx.locale),
-    unit: r.line.unit,
     year: r.year,
     month: r.month,
     oldAmount: r.oldAmount,
     newAmount: r.newAmount,
     source: r.source,
     byName: r.byName,
-  }));
+  };
 }

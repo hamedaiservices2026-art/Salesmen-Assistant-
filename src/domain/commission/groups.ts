@@ -25,8 +25,10 @@ export function groupCodeOf(id: string): string | null {
 
 /**
  * The metric behind a reference: the line's own, or for a category the sum of its lines (a line
- * without a row adds nothing; an explicit 0 target adds 0). A metric stored under the reference
- * itself wins (the nearest-win search sets one to try a category threshold). Unknown: 0 and 0.
+ * without a row adds nothing; an explicit 0 target adds 0). A category's target is its own target
+ * (`SchemeInput.groupTargets`, plan 4 B2) when one is set, a 0 included; its achieved is always the
+ * sum of its lines. A metric stored under the reference itself wins (the nearest-win search sets one
+ * to try a category threshold). Unknown: 0 and 0.
  */
 export function metricOf(input: SchemeInput, id: string): Metric {
   const own = Object.hasOwn(input.lines, id) ? input.lines[id] : undefined;
@@ -42,5 +44,6 @@ export function metricOf(input: SchemeInput, id: string): Metric {
     target += l.target;
     achieved += l.achieved;
   }
-  return { target, achieved };
+  const set = input.groupTargets && Object.hasOwn(input.groupTargets, code!) ? input.groupTargets[code!] : undefined;
+  return { target: typeof set === "number" && Number.isSafeInteger(set) ? set : target, achieved };
 }

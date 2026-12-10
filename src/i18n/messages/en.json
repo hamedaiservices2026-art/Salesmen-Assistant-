@@ -996,14 +996,21 @@
         "source": {
           "form": "Admin form",
           "excel": "Excel upload"
-        }
+        },
+        "category": "{name} (category)"
       },
       "groups": {
         "title": "Category targets · {month}",
-        "aside": "The sum of each category's line targets, computed",
-        "rep": "Rep"
+        "aside": "Each category's target: its own when set, else the sum of its sizes' targets",
+        "rep": "Rep",
+        "sum": "sizes add up to {sum}",
+        "own": "own target",
+        "differs": "differs from the sum of sizes",
+        "note": "To give a category a target apart from the sum of its sizes, type it in the category's column of the grid above. Leave the cell empty to keep the sum of sizes. Zero means a target of zero."
       },
-      "carried": "{month} targets are not entered yet, so reps use the {from} targets. The cells are filled with them; edit and save to record the {month} targets."
+      "carried": "{month} targets are not entered yet, so reps use the {from} targets. The cells are filled with them; edit and save to record the {month} targets.",
+      "categoryColumn": "{name} (category target, optional)",
+      "categoryPlaceholder": "sum of sizes"
     },
     "schemes": {
       "title": "Commission plan",
@@ -1342,7 +1349,8 @@
       "submitting": "Uploading…",
       "targets": {
         "title": "Monthly targets",
-        "hint": "A new target replaces the old one and every change is logged."
+        "hint": "A new target replaces the old one and every change is logged.",
+        "categoryHint": "Optional: for a category target apart from the sum of its sizes, write group: and the category code in the line column (for example group:beverage), as listed on the template's lines sheet."
       },
       "daily": {
         "title": "Daily sales and collections",
@@ -1948,7 +1956,8 @@
     "back": "History",
     "moneyCollectedCash": "of which cash",
     "moneyCollectedPos": "of which POS (card)",
-    "moneyCollectedTransfer": "of which bank transfer"
+    "moneyCollectedTransfer": "of which bank transfer",
+    "categoryTargetSet": "Category target set on its own (sizes add up to {sum})"
   },
   "install": {
     "title": "Put the app on your Home Screen",

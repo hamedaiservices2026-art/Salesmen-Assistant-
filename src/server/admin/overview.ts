@@ -70,8 +70,10 @@ function standingLines(view: MonthView): RepLine[] {
 function inputOf(view: MonthView): SchemeInput {
   // The same categories as `schemeInput`, so an incentive on a category (`group:<code>`) is read the same way.
   const groups = schemeGroups(view.lines);
+  const own = groups.filter((g) => Object.hasOwn(view.groupTargets, g.code));
   return {
     ...(groups.length > 0 ? { groups: schemeGroupMembers(groups) } : {}),
+    ...(own.length > 0 ? { groupTargets: Object.fromEntries(own.map((g) => [g.code, view.groupTargets[g.code]!])) } : {}),
     lines: Object.fromEntries(
       view.lines.map((l) => [l.lineId, { target: l.target, achieved: l.achieved, ...(l.kind === "coverage" ? { hold: true } : {}) }]),
     ),
