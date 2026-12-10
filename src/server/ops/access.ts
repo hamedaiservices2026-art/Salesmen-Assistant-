@@ -3,6 +3,7 @@ import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as s from "@/db/schema";
 import { setActive } from "@/server/admin/users";
+import { createInvite } from "@/server/auth/invites";
 import { assertRole, type Role } from "@/server/auth/roles";
 import type { Ctx } from "@/server/ctx";
 
@@ -79,7 +80,7 @@ async function target(tx: Db, ctx: Ctx, userId: string) {
   return row;
 }
 
-async function audit(tx: Db, ctx: Ctx, companyId: string, action: "sign_out_everywhere" | "disable" | "enable", targetUserId: string, detail: Record<string, string | number | boolean | null> = {}) {
+async function audit(tx: Db, ctx: Ctx, companyId: string, action: "sign_out_everywhere" | "disable" | "enable" | "new_link", targetUserId: string, detail: Record<string, string | number | boolean | null> = {}) {
   await tx.insert(s.auditLog).values({ id: randomUUID(), companyId, actorId: ctx.userId, actorRole: ctx.role, action, targetUserId, detail });
 }
 
@@ -159,4 +160,28 @@ export async function recentAudit(ctx: Ctx, limit = 20): Promise<AuditRow[]> {
     .from(s.auditLog);
   const rows = await (ctx.role === "owner" ? q : q.where(eq(s.auditLog.companyId, ctx.companyId))).orderBy(sql`${s.auditLog.createdAt} desc`).limit(limit);
   return rows;
+}
+
+/**
+ * The owner's new sign-in link for a company admin (a lost password, or after a restore, where no
+ * password is copied). The admin's earlier unused links are voided; his current password keeps
+ * working until the link is used. Owner only; active, not erased admin accounts only. Audited.
+ * The token is returned once and only its hash is stored.
+ */
+export async function issueAdminLink(ctx: Ctx, userId: string): Promise<{ ok: true; token: string } | { ok: false; error: "not_found" }> {
+  assertRole(ctx, ["owner"]);
+  return ctx.db.transaction(async (txRaw) => {
+    const tx = txRaw as unknown as Db;
+    const [t] = await tx
+      .select({ id: s.users.id, companyId: s.users.companyId })
+      .from(s.users)
+      .where(and(eq(s.users.id, userId), eq(s.users.role, "admin"), eq(s.users.active, true), isNull(s.users.erasedAt)))
+      .for("update");
+    if (!t) return { ok: false as const, error: "not_found" as const };
+    const now = new Date();
+    await tx.update(s.invites).set({ usedAt: now, updatedAt: now }).where(and(eq(s.invites.userId, t.id), isNull(s.invites.usedAt)));
+    const token = await createInvite(tx, t.id, now);
+    await audit(tx, ctx, t.companyId, "new_link", t.id);
+    return { ok: true as const, token };
+  });
 }

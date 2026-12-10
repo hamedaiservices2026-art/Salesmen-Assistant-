@@ -8,7 +8,8 @@ import type { Ctx } from "@/server/ctx";
 import { Forbidden, type Role } from "@/server/auth/roles";
 import { createSession, getSessionUser } from "@/server/auth/sessions";
 import { issueInvite, setActive } from "@/server/admin/users";
-import { listAccess, recentAudit, setAccountActive, signOutEverywhere } from "./access";
+import { issueAdminLink, listAccess, recentAudit, setAccountActive, signOutEverywhere } from "./access";
+import { acceptAdminInvite } from "@/server/auth/invites";
 import { alertConfig, alertEmail, maybeSendAlert, recordCronRun, type Mailer } from "./alert";
 import { erasableUsers, erasePersonalData, FORMER_REP_NAME } from "./erase";
 import { errorClass, hourOf, recordError, routePattern, scrubMessage, sweepErrors } from "./error-log";
@@ -245,6 +246,21 @@ describe("access review", () => {
     await expect(setAccountActive(rep(), "khaled", false)).rejects.toBeInstanceOf(Forbidden);
     const actions = (await db.select({ a: s.auditLog.action, c: s.auditLog.companyId }).from(s.auditLog)).map((r) => `${r.c}:${r.a}`);
     expect(actions).toEqual(expect.arrayContaining(["demo-co:disable", "demo-co:enable", "platform:disable", "other-co:disable", "other-co:enable"]));
+  });
+});
+
+describe("owner's new sign-in link for an admin", () => {
+  it("owner only, admins only, voids earlier links, audited", async () => {
+    await expect(issueAdminLink(admin(), seed.adminId)).rejects.toBeInstanceOf(Forbidden);
+    expect(await issueAdminLink(owner(), "ahmed")).toEqual({ ok: false, error: "not_found" });
+    expect(await issueAdminLink(owner(), seed.ownerId)).toEqual({ ok: false, error: "not_found" });
+    const first = await issueAdminLink(owner(), seed.adminId);
+    const second = await issueAdminLink(owner(), seed.adminId);
+    expect(first.ok && second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    expect((await acceptAdminInvite(db, first.token, "a-new-password-2026")).ok).toBe(false);
+    expect((await acceptAdminInvite(db, second.token, "a-new-password-2026")).ok).toBe(true);
+    expect((await db.select({ a: s.auditLog.action }).from(s.auditLog)).map((r) => r.a)).toEqual(["new_link", "new_link"]);
   });
 });
 

@@ -913,7 +913,7 @@ export const auditLog = pgTable(
     companyId: companyId(),
     actorId: text("actor_id").notNull(),
     actorRole: text("actor_role", { enum: ["rep", "supervisor", "admin", "owner"] }).notNull(),
-    action: text("action", { enum: ["sign_out_everywhere", "disable", "enable", "erase_personal_data", "retention_change"] }).notNull(),
+    action: text("action", { enum: ["sign_out_everywhere", "disable", "enable", "new_link", "erase_personal_data", "retention_change"] }).notNull(),
     targetUserId: text("target_user_id"),
     detail: jsonb("detail").$type<Record<string, string | number | boolean | null>>().notNull().default(sql`'{}'::jsonb`),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -568,7 +568,10 @@
       "incentives": "Mid-month incentives",
       "ai": "Artificial intelligence",
       "statement": "Monthly statements",
-      "msl": "MSL / TDP coaching"
+      "msl": "MSL / TDP coaching",
+      "health": "System health",
+      "access": "Account access",
+      "privacy": "Privacy and data"
     },
     "shell": {
       "navLabel": "Console sections",
@@ -1728,6 +1731,164 @@
           "busy": "Another upload is running. Wait a moment."
         },
         "open": "Open the MSL page"
+      }
+    },
+    "health": {
+      "title": "System health",
+      "subtitle": "Errors, AI, database, the daily job and settings. Visible to the platform owner only.",
+      "errors": {
+        "title": "Server errors",
+        "day": "Last 24 hours",
+        "week": "Last 7 days",
+        "total": "{count} in total",
+        "none": "No server errors recorded.",
+        "note": "Only the kind of error, where it happened and how often are kept: never what anyone typed, a photo or a figure. Kept 30 days.",
+        "cols": {
+          "what": "Error",
+          "where": "Where",
+          "company": "Company",
+          "count": "Times",
+          "last": "Last seen"
+        },
+        "platform": "Platform"
+      },
+      "ai": {
+        "title": "AI requests",
+        "day": "Last 24 hours",
+        "week": "Last 7 days",
+        "total": "Requests",
+        "ok": "Answered",
+        "fallback": "Answered by the fallback model",
+        "rateLimited": "Refused: too many requests (429)",
+        "providerError": "Provider unavailable (503 and other errors)",
+        "timeout": "Timed out",
+        "invalid": "Unreadable answer or bad request",
+        "rejected": "Stopped by our own limits",
+        "rate": "{pct}%"
+      },
+      "db": {
+        "title": "Database",
+        "ok": "Reachable ({ms} ms)",
+        "down": "Not reachable",
+        "migrations": "Updates applied: {applied} of {expected} (latest: {latest})",
+        "unknown": "unknown",
+        "postgres": "Postgres (DATABASE_URL)",
+        "pglite": "Local database (no DATABASE_URL)"
+      },
+      "cron": {
+        "title": "Daily job",
+        "never": "Has not run yet.",
+        "last": "Last run: {when}",
+        "ok": "Finished",
+        "failed": "A part failed (see the errors above)",
+        "noSecret": "CRON_SECRET is not set, so the daily job cannot run."
+      },
+      "settings": {
+        "title": "Settings present",
+        "note": "Only whether each setting is present is shown, never its value.",
+        "set": "Set",
+        "notSet": "Not set",
+        "warn": "Check this"
+      },
+      "alert": {
+        "title": "Error emails",
+        "on": "On: one email at most every hour when a new kind of error appears.",
+        "off": "Off. To get an email when a new kind of error appears, add RESEND_API_KEY (from resend.com) and ALERT_EMAIL (your address) as Production environment variables in Vercel and redeploy. The email names only the kind of error and where; never user data."
+      },
+      "push": {
+        "title": "Web push",
+        "on": "Configured",
+        "off": "Not configured (VAPID keys missing)"
+      },
+      "storage": {
+        "title": "Photo storage",
+        "ok": "{driver}: ready",
+        "bad": "{driver}: not usable, check its settings"
+      }
+    },
+    "access": {
+      "title": "Account access",
+      "subtitle": "Who can sign in, when they last did, and how many devices are signed in.",
+      "listTitle": "Accounts",
+      "ownerSubtitle": "Every company admin and platform owner.",
+      "cols": {
+        "name": "Name",
+        "role": "Role",
+        "company": "Company",
+        "lastSignIn": "Last sign-in",
+        "devices": "Signed-in devices",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "never": "Never",
+      "you": "You",
+      "active": "Active",
+      "disabled": "Turned off",
+      "erased": "Personal data deleted",
+      "signOut": "Sign out everywhere",
+      "disable": "Turn off",
+      "enable": "Turn on",
+      "newLink": "New sign-in link",
+      "done": {
+        "signedOut": "Signed out of every device.",
+        "disabled": "Turned off. Turn it back on at any time.",
+        "enabled": "Turned on. The same PIN or password works again."
+      },
+      "errors": {
+        "not_found": "That account cannot be changed here.",
+        "self": "Not for your own account.",
+        "last_admin": "The company's last active admin cannot be turned off.",
+        "last_owner": "The last active owner cannot be turned off.",
+        "erased": "This person's data was deleted; the account stays off."
+      },
+      "audit": {
+        "title": "Recent account actions",
+        "none": "None yet.",
+        "actions": {
+          "sign_out_everywhere": "Signed out everywhere",
+          "disable": "Turned off",
+          "enable": "Turned on",
+          "new_link": "New sign-in link",
+          "erase_personal_data": "Personal data deleted",
+          "retention_change": "Retention changed"
+        }
+      }
+    },
+    "privacy": {
+      "title": "Privacy and data",
+      "subtitle": "How long data is kept, and deleting a person's data on request.",
+      "retention": {
+        "title": "How long data is kept",
+        "draftDays": "Report photos read for a close (days)",
+        "draftHelp": "1 to 30. The photo is deleted after this; the confirmed figures stay.",
+        "usageDays": "AI usage log (days)",
+        "usageHelp": "7 to 90. Counts only, never what was asked or read.",
+        "errorDays": "Error log of this company (days)",
+        "errorHelp": "7 to 30.",
+        "save": "Save",
+        "saved": "Saved.",
+        "invalid": "Each value must be a whole number in its range."
+      },
+      "erase": {
+        "title": "Delete a person's data on request",
+        "body": "Removes the person's name, login, sign-in, devices, notifications, assistant chat, drafts, photos and close notes. Closed sales figures stay under \"Former rep\", so company totals do not change. This cannot be undone.",
+        "person": "Person",
+        "confirm": "Type their login to confirm",
+        "submit": "Delete personal data",
+        "done": "Personal data deleted. The figures stay under \"Former rep\".",
+        "none": "No reps or supervisors.",
+        "errors": {
+          "not_found": "That person cannot be found.",
+          "confirm": "The login typed does not match.",
+          "self": "Not for your own account."
+        }
+      },
+      "who": {
+        "title": "Who can see what",
+        "rep": "A rep: his own figures, closes, photos and assistant chat.",
+        "supervisor": "A supervisor: the figures, closes and report photos of his own reps; never their assistant chat.",
+        "admin": "A company admin: every figure, close and report photo of his company; never the assistant chat; never another company.",
+        "owner": "The platform owner: companies, their admins, and the error and AI counts on the health page; not reps' figures."
       }
     }
   },
