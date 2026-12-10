@@ -96,6 +96,19 @@ export function parseSpokenClose(
   /** `cut`: the recording was cut short (the limit, a hidden page, an ended microphone), so the last thing said may be unfinished (R79). */
   opts: { cut?: boolean } = {},
 ): { fields: { key: DraftKey; value: string; confidence: number }[]; unassigned: number } {
+  const { fields, unassigned } = readSpokenLabels(transcript, vocab, opts);
+  return { fields, unassigned };
+}
+
+/**
+ * `parseSpokenClose` plus `unclear`: the keys said with a number that gave no field (an unreadable
+ * run, a fraction, a range, two different numbers, a half on a cases line), for the rep to check.
+ */
+export function readSpokenLabels(
+  transcript: string,
+  vocab: { key: DraftKey; unit: Unit; labels: string[] }[],
+  opts: { cut?: boolean } = {},
+): { fields: { key: DraftKey; value: string; confidence: number }[]; unassigned: number; unclear: DraftKey[] } {
   const tokens = spokenTokens(transcript);
   const byFirst = labelIndex(vocab);
   const units = new Map<DraftKey, Unit>(vocab.map((e) => [e.key, e.unit]));
@@ -173,14 +186,19 @@ export function parseSpokenClose(
   }
 
   const fields: { key: DraftKey; value: string; confidence: number; at: number }[] = [];
+  // Keys said with a number that gave no field (an unreadable run, a fraction, two numbers, a half
+  // on cases): the rep is told to check them, nothing is guessed.
+  const unclear = new Set<DraftKey>(spoiled);
   let used = 0;
   for (const [key, got] of byKey) {
     if (spoiled.has(key)) continue;
     const first = got[0]!;
-    if (!got.every((g) => g.value === first.value && g.half === first.half)) continue;
     const unit = units.get(key);
     if (unit === undefined) continue;
-    if (first.half && unit !== "value") continue;
+    if (!got.every((g) => g.value === first.value && g.half === first.half) || (first.half && unit !== "value")) {
+      unclear.add(key);
+      continue;
+    }
     used += got.length;
     const confidence = got.reduce((low, g) => Math.min(low, g.confidence), 1);
     fields.push({
@@ -202,7 +220,7 @@ export function parseSpokenClose(
   items.forEach((it, i) => {
     if (it.t === "mention" && !claims.has(i)) bare += 1;
   });
-  return { fields: fields.map(({ key, value, confidence }) => ({ key, value, confidence })), unassigned: spoken - used + bare };
+  return { fields: fields.map(({ key, value, confidence }) => ({ key, value, confidence })), unassigned: spoken - used + bare, unclear: [...unclear].filter((k) => units.has(k)) };
 }
 
 function nextMentionStart(items: Item[], mi: number, end: number): number {

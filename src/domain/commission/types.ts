@@ -7,6 +7,11 @@ export type SchemeInput = {
   focus: Record<string, { achieved: number }>; // already limited to each item's date window
   /** Category code → its line ids, for `group:<code>` references (see `groups.ts`). Optional: a scheme naming only lines never reads it. */
   groups?: Record<string, string[]>;
+  /**
+   * Category code → the rep's own category target for the month (plan 4 B2), when the admin set one
+   * apart from the sum of its lines. Optional: a category without one is the sum of its lines' targets.
+   */
+  groupTargets?: Record<string, number>;
 };
 export type Pay = { kind: "fixed"; amount: number } | { kind: "pct_of_achieved"; bps: number };
 export type LeafCondition =

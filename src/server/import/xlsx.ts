@@ -167,6 +167,8 @@ const UNIT_LABEL: Record<Unit, string> ={ cases: "cases", value: "value", outlet
 export async function buildTemplate(
   kind: SheetKind,
   lines: { code: string; nameAr: string; unit: Unit }[],
+  /** Targets only: the categories a target of their own may be set for (plan 4 B2), listed as `group:<code>` after the lines. */
+  categories: { code: string; nameAr: string; unit: Unit }[] = [],
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(kind);
@@ -178,6 +180,10 @@ export async function buildTemplate(
   ref.addRow(["code", "الاسم", "unit"]);
   ref.getRow(1).font = { bold: true };
   for (const l of lines) ref.addRow([l.code, l.nameAr, UNIT_LABEL[l.unit]]);
+  if (kind === "targets") {
+    // Optional: a category's own target, apart from the sum of its sizes. No row: the sum is used.
+    for (const c of categories) ref.addRow([`group:${c.code}`, `${c.nameAr} (هدف الفئة، اختياري)`, UNIT_LABEL[c.unit]]);
+  }
   ref.getColumn(1).width = 16;
   ref.getColumn(2).width = 28;
   ref.getColumn(3).width = 12;

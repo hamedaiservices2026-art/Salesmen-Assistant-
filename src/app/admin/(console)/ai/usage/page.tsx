@@ -43,6 +43,36 @@ export default async function AdminAiUsagePage() {
       <Card title={t("usage.stateTitle")}>
         <p className={`m-0 px-5 pb-5 text-[15px] font-semibold text-ink ${lead}`}>{state}</p>
       </Card>
+      <Card title={t("usage.watch.title")}>
+        <div className={`flex flex-col gap-2.5 px-5 pb-5 ${lead}`}>
+          {usage.warnings.length === 0 ? (
+            <p className="m-0 text-[14.5px] text-ink-2" data-ai-watch="none">{t("usage.watch.none")}</p>
+          ) : (
+            <div role="alert" className="flex flex-col gap-2 rounded-[12px] border border-alert bg-alert-tint p-4" data-ai-watch="warn">
+              {usage.warnings.map((w) => (
+                <p key={`${w.type}-${w.kind}`} className="m-0 text-[14.5px] font-semibold text-alert">
+                  {w.type === "day"
+                    ? t("usage.watch.day", { kind: t(`usage.kinds.${w.kind}`), pct: nf.format(w.pct) })
+                    : t("usage.watch.busy", { kind: t(`usage.kinds.${w.kind}`), pct: nf.format(w.pct), requests: nf.format(w.requests), provider: w.provider ?? "—" })}
+                </p>
+              ))}
+              <p className="m-0 text-[13.5px] text-ink">{t("usage.watch.fix")}</p>
+            </div>
+          )}
+          <p className="m-0 mt-1 text-[13.5px] font-semibold text-ink">{t("usage.watch.order")}</p>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13.5px] text-ink-2">
+            {KINDS.map((k) => (
+              <li key={k}>
+                {t("usage.watch.orderRow", {
+                  kind: t(`usage.kinds.${k}`),
+                  order: usage.order[k].map((name, i) => `${i + 1}. ${name}`).join(locale === "en" ? ", " : "، "),
+                  variable: `AI_${k.toUpperCase()}_ORDER`,
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Card>
       <Card title={t("usage.today.title")}>
         <ul className={`m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4 px-5 pb-3 ${lead}`}>
           {usage.today.map((m) => {

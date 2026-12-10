@@ -26,7 +26,15 @@ export type ImportLookup = {
   reps: Map<string, string>;
   /** line code (lowercase) to the line */
   lines: Map<string, { id: string; unit: Unit; kind: LineKind }>;
+  /**
+   * Category code (lowercase) to its unit: the categories a monthly targets file may set a target of
+   * their own for (plan 4 B2), named `group:<code>` in the line column. Daily files never read it.
+   */
+  groups?: Map<string, Unit>;
 };
+
+/** How a targets file names a category in its line column: `group:<code>` (a line code never holds ":"). */
+export const CATEGORY_PREFIX = "group:";
 
 export const MAX_DATA_ROWS = 5000;
 /** Longer text in any cell is never a real value: it is rejected as invalid, not parsed. */
@@ -106,13 +114,20 @@ type Resolved = { userId: string; line: { id: string; unit: Unit } };
 type Failure = { column?: string; code: RowErrorCode };
 const fail = (column: string | undefined, code: RowErrorCode): Failure => ({ column, code });
 
-function checkWho(cells: Record<string, unknown>, lookup: ImportLookup): Failure | Resolved {
+function checkWho(cells: Record<string, unknown>, lookup: ImportLookup, categories = false): Failure | Resolved {
   if (isBlank(cells.login)) return fail("login", "missing");
   const login = key(cells.login);
   const userId = login === null ? undefined : lookup.reps.get(login);
   if (userId === undefined) return fail("login", "unknown_rep");
   if (isBlank(cells.line)) return fail("line", "missing");
   const code = key(cells.line);
+  if (code !== null && code.startsWith(CATEGORY_PREFIX)) {
+    // A category's own target (targets files only); anywhere else it is not a line.
+    const group = code.slice(CATEGORY_PREFIX.length).trim();
+    const unit = categories && group !== "" ? lookup.groups?.get(group) : undefined;
+    if (unit === undefined) return fail("line", "unknown_line");
+    return { userId, line: { id: `${CATEGORY_PREFIX}${group}`, unit } };
+  }
   const line = code === null ? undefined : lookup.lines.get(code);
   if (!line) return fail("line", "unknown_line");
   if (line.kind === "coverage") return fail("line", "coverage_line");
@@ -149,10 +164,14 @@ function run<Op extends object>(
 
 export type TargetOp = { userId: string; lineId: string; year: number; month: number; amount: number };
 
-/** Columns `login, year, month, line, amount`. The first problem of a row is the one reported. */
+/**
+ * Columns `login, year, month, line, amount`. The first problem of a row is the one reported. The
+ * line column may name a category as `group:<code>` (its own target, plan 4 B2; the op's `lineId`
+ * is then that reference, which `applyTargets` reads as a category).
+ */
 export function validateTargetRows(rows: RawRow[], lookup: ImportLookup): { ops: TargetOp[]; errors: RowError[] } {
   return run<TargetOp>(rows, (cells, seen) => {
-    const who = checkWho(cells, lookup);
+    const who = checkWho(cells, lookup, true);
     if (isFailure(who)) return who;
     if (isBlank(cells.year)) return fail("year", "missing");
     if (isBlank(cells.month)) return fail("month", "missing");
@@ -163,7 +182,7 @@ export function validateTargetRows(rows: RawRow[], lookup: ImportLookup): { ops:
     if (isBlank(cells.amount)) return fail("amount", "missing");
     const amount = amountOf(cells.amount, who.line.unit);
     if (amount === null) return fail("amount", "invalid_amount");
-    const k = `${key(cells.login)}|${year}|${month}|${key(cells.line)}`;
+    const k = `${key(cells.login)}|${year}|${month}|${who.line.id}`;
     if (seen.has(k)) return fail(undefined, "duplicate");
     seen.add(k);
     return { op: { userId: who.userId, lineId: who.line.id, year, month, amount } };

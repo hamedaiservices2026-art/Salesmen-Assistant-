@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { groupRef } from "@/domain/commission/groups";
 import { parseAmount } from "@/domain/money";
 import { applyTargets, getTargetGrid, targetKey, type TargetEntry } from "@/server/admin/targets";
 import { requireRole } from "@/server/auth/guard";
@@ -28,7 +29,7 @@ export async function saveTargetsAction(_prev: TargetFormState, form: FormData):
   // The units come from the company's own grid; an id outside it is parsed as a plain number and
   // then refused by applyTargets (not_found, or coverage_line for a coverage line).
   const grid = await getTargetGrid(ctx, ym);
-  const unitOf = new Map(grid.lines.map((l) => [l.lineId, l.unit]));
+  const unitOf = new Map([...grid.lines.map((l) => [l.lineId, l.unit] as const), ...grid.groups.map((g) => [groupRef(g.code), g.unit] as const)]);
 
   const values: Record<string, string> = {};
   const errors: Record<string, string> = {};

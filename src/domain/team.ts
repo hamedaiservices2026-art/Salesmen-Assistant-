@@ -177,3 +177,49 @@ export function closestToWin(
   }
   return best;
 }
+
+/** One rep's standing on one category (from his month view's `groups`): target, achieved and expected so far. */
+export type RepCategory = { groupCode: string; target: number; achieved: number; expected: number };
+
+/** The team's standing on one category this month (plan 4 D2). */
+export type TeamCategory = {
+  groupCode: string;
+  /** The reps who hold a target on it. */
+  reps: number;
+  target: number;
+  achieved: number;
+  expected: number;
+  pct: number | null;
+  status: PaceStatus;
+};
+
+/**
+ * The team's category rows: per category, the targets, achieved and expected figures summed over the
+ * reps who hold a target on it (a category target of their own when set, else the sum of its sizes).
+ * Each rep's `expected` comes from his own pace (a close made today counts today as a day gone, as
+ * on his home screen), so the team's expected is the sum of what each rep sees. The status follows
+ * `computePace`: on pace when achieved reaches expected, slightly behind within `behindPct` percent of
+ * the target, else behind. First-seen order.
+ */
+export function teamCategories(reps: readonly { groups: readonly RepCategory[] }[], behindPct: number): TeamCategory[] {
+  const out = new Map<string, Omit<TeamCategory, "pct" | "status">>();
+  for (const r of reps) {
+    for (const g of r.groups) {
+      const row = out.get(g.groupCode) ?? { groupCode: g.groupCode, reps: 0, target: 0, achieved: 0, expected: 0 };
+      if (g.target > 0) {
+        row.reps += 1;
+        row.target += g.target;
+        row.achieved += g.achieved;
+        row.expected += g.expected;
+      }
+      out.set(g.groupCode, row);
+    }
+  }
+  return [...out.values()]
+    .filter((c) => c.target > 0)
+    .map((c) => {
+      const gap = c.expected - c.achieved;
+      const status: PaceStatus = c.achieved >= c.expected ? "ahead" : gap * 100 <= behindPct * c.target ? "slightly_behind" : "behind";
+      return { ...c, pct: Math.floor((c.achieved * 100) / c.target), status };
+    });
+}

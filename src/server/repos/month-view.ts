@@ -1,4 +1,4 @@
-import type { LineKind } from "@/domain/lines";
+import { groupTotals, isDailyLine, type LineKind } from "@/domain/lines";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { dayCounts, type ISODate } from "@/domain/calendar";
 import type { Unit } from "@/domain/money";
@@ -36,6 +36,24 @@ export type LineView = {
   coverage: CoverageInfo | null;
 };
 
+/**
+ * A category of the month (plan 4 B2, D2): the sum of its daily lines' achieved against its target,
+ * which is the rep's own category target when the admin set one (`targetSet`), else the sum of its
+ * lines' targets (`targetSum`). The pace follows the same rule as a line's.
+ */
+export type GroupView = {
+  groupCode: string;
+  unit: Unit;
+  lineIds: string[];
+  target: number;
+  targetSum: number;
+  targetSet: boolean;
+  achieved: number;
+  /** Today's figure of the category (its lines' amounts on today's confirmed close; 0 when none). */
+  today: number;
+  pace: ReturnType<typeof computePace>;
+};
+
 export type FocusView = {
   id: string;
   name: string;
@@ -58,6 +76,10 @@ export type MonthView = {
   counts: { total: number; elapsed: number; left: number };
   weekStartsOn: number;
   lines: LineView[];
+  /** The categories of the daily lines, in first-seen order (see `GroupView`). */
+  groups: GroupView[];
+  /** The rep's category targets set apart from the sum (code → amount), for the commission input. */
+  groupTargets: Record<string, number>;
   focus: FocusView[];
   hasClosedToday: boolean;
   /** Whether `today` is a selling day. */
@@ -162,6 +184,26 @@ export async function getMonthView(
     };
   });
 
+  const daily = lines.filter(isDailyLine);
+  const todayAmounts = new Map(daily.map((l) => [l.lineId, l.days.find((d) => d.date === today)?.amount ?? 0]));
+  const todayByGroup = new Map(groupTotals(daily, todayAmounts).map((g) => [g.groupCode, g.total]));
+  const groups: GroupView[] = groupTotals(
+    daily,
+    new Map(daily.map((l) => [l.lineId, l.achieved])),
+    new Map(daily.map((l) => [l.lineId, l.target])),
+    totals.groupTargets,
+  ).map((g) => ({
+    groupCode: g.groupCode,
+    unit: g.unit,
+    lineIds: g.lineIds,
+    target: g.target,
+    targetSum: g.targetSum,
+    targetSet: g.targetSet,
+    achieved: g.total,
+    today: todayByGroup.get(g.groupCode) ?? 0,
+    pace: computePace({ target: g.target, achieved: g.total, ...paceCounts, behindPct: prefs.behindPct }),
+  }));
+
   const focus: FocusView[] = totals.focus.map((f) => ({
     id: f.id,
     name: f.name,
@@ -183,6 +225,8 @@ export async function getMonthView(
     counts,
     weekStartsOn: cal.weekStartsOn,
     lines,
+    groups,
+    groupTargets: Object.fromEntries(totals.groupTargets),
     focus,
     hasClosedToday: days.closedDates.has(today),
     todaySelling: selling.has(today),

@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import * as s from "@/db/schema";
 import { sellingDays, type ISODate } from "@/domain/calendar";
+import { schemeGroups } from "@/domain/lines";
 import {
   validateDailyRows,
   validateTargetRows,
@@ -125,7 +126,7 @@ async function loadLookup(ctx: Ctx, lock = false): Promise<ImportLookup> {
     .where(and(eq(s.users.companyId, ctx.companyId), eq(s.users.active, true), inArray(s.users.role, [...REP_ROLES])))
     .orderBy(asc(s.users.id));
   const linesQ = ctx.db
-    .select({ id: s.targetLines.id, code: s.targetLines.code, unit: s.targetLines.unit, kind: s.targetLines.kind })
+    .select({ id: s.targetLines.id, code: s.targetLines.code, unit: s.targetLines.unit, kind: s.targetLines.kind, groupCode: s.targetLines.groupCode, sumOfGroup: s.targetLines.sumOfGroup })
     .from(s.targetLines)
     .where(and(eq(s.targetLines.companyId, ctx.companyId), eq(s.targetLines.active, true)))
     .orderBy(asc(s.targetLines.id));
@@ -134,6 +135,8 @@ async function loadLookup(ctx: Ctx, lock = false): Promise<ImportLookup> {
   return {
     reps: new Map(users.map((u) => [u.login.toLowerCase(), u.id])),
     lines: new Map(lines.map((l) => [l.code.toLowerCase(), { id: l.id, unit: l.unit, kind: l.kind }])),
+    // The categories a targets file may set a target of their own for (B2): active sales categories in one unit.
+    groups: new Map(schemeGroups(lines.map((l) => ({ ...l, lineId: l.id }))).map((g) => [g.code.toLowerCase(), g.unit])),
   };
 }
 

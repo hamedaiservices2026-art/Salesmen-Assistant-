@@ -360,7 +360,7 @@ describe("health page data", () => {
     expect(h.ai.day).toMatchObject({ total: 2, ok: 1, fallback: 1, rateLimited: 1 });
     expect(h.database.ok).toBe(true);
     expect(h.database.migrationsApplied).toBe(h.database.migrationsExpected);
-    expect(h.database.latestMigration).toBe("0028_ops_safety");
+    expect(h.database.latestMigration).toBe("0029_ops_safety");
     expect(h.cron.lastAt?.toISOString()).toBe(now.toISOString());
     expect(h.cron.ok).toBe(true);
     expect(h.keys.find((k) => k.name === "AI: Gemini")).toMatchObject({ set: true, good: true });

@@ -4,7 +4,8 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 import { saveTargetsAction, type TargetFormState } from "./actions";
 
-export type GridColumn = { lineId: string; name: string; unitText: string };
+/** `placeholder`: the empty cell's hint (a category column says the sum of sizes is used); the grid's own otherwise. */
+export type GridColumn = { lineId: string; name: string; unitText: string; placeholder?: string };
 export type GridRow = { id: string; name: string; login: string };
 
 const primaryButton =
@@ -82,7 +83,7 @@ export function TargetGrid({
                         inputMode="decimal"
                         autoComplete="off"
                         dir="ltr"
-                        placeholder={t("placeholder")}
+                        placeholder={c.placeholder ?? t("placeholder")}
                         aria-label={t("cellLabel", { rep: r.name, line: c.name })}
                         aria-invalid={error ? true : undefined}
                         aria-describedby={error ? errorId : undefined}

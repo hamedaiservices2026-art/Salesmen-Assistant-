@@ -238,6 +238,27 @@ describe("draftFromVoice", () => {
     expect(r.ok && r.draft.fields["line:bev"]).toMatchObject({ value: 120, confidence: 0.5, low: true, seenAs: "120" });
   });
 
+  it("a key heard unclearly (ألف ونص) is listed for the rep and the model may not guess it (plan 4 E2)", async () => {
+    const sp = spied({
+      transcript: "مشروبات مية وعشرين نقدي ألف ونص",
+      chat: () => JSON.stringify({ reportDate: null, fields: [{ key: "cashSales", value: "1500", confidence: 0.9 }, { key: "expenses", value: "40", confidence: 0.9 }] }),
+    });
+    const r = await draftFromVoice(ahmed(), { date: TODAY, bytes: webm() }, opts({ providers: [sp.provider] }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(sp.chat).toHaveLength(1);
+    expect(r.draft.unclear).toEqual(["cashSales"]);
+    expect(r.draft.fields.cashSales).toBeUndefined();
+    expect(r.draft.fields["line:bev"]).toMatchObject({ value: 120 });
+    expect(r.draft.fields.expenses).toMatchObject({ value: 4000, low: true });
+  });
+
+  it("a clear transcript carries no unclear list", async () => {
+    const sp = spied({ transcript: "مشروبات مية وعشرين" });
+    const r = await draftFromVoice(ahmed(), { date: TODAY, bytes: webm() }, opts({ providers: [sp.provider] }));
+    expect(r.ok && r.draft.unclear).toBeUndefined();
+  });
+
   it("keeps the parser's confidences: a half on money is 0.5 and low", async () => {
     const sp = spied({ transcript: "تحصيل مية وخمسة وعشرين ونص" });
     const r = await draftFromVoice(ahmed(), { date: TODAY, bytes: webm() }, opts({ providers: [sp.provider] }));

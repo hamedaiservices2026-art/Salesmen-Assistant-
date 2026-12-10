@@ -7,6 +7,7 @@ import { PageHeader } from "@/ui/admin/PageHeader";
 import { INTL_TAG } from "@/ui/intl-tag";
 import { UploadCard } from "./upload-card";
 import { MslUploadCard } from "../msl/msl-upload-card";
+import { RepImportCard } from "./rep-import-card";
 
 const RECENT = 20;
 
@@ -29,6 +30,7 @@ export default async function UploadsPage() {
         <UploadCard kind="targets" />
         <UploadCard kind="daily" />
         <MslUploadCard />
+        <RepImportCard />
       </div>
       <Card title={t("recent.title")} aside={t("recent.aside", { count: RECENT })} className="overflow-hidden">
         {recent.length === 0 ? (

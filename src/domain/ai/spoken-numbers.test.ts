@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readNumbers, scanNumbers, spokenTokens, type NumberToken } from "./spoken-numbers";
+import { couldContinue, readNumbers, scanNumbers, spokenTokens, type NumberToken } from "./spoken-numbers";
 
 const read = (text: string): NumberToken[] => readNumbers(spokenTokens(text));
 /** The values (with `.5` for a half) of every number token read from `text`. */
@@ -227,3 +227,36 @@ describe("fix round 2 (R77): accusative thousands, feminine teens, fractions", (
     }
   });
 });
+
+describe("readNumbers: back to back (plan 4 E2)", () => {
+  it.each([
+    ["ميتين وخمسين ستين", ["250", "60"]],
+    ["تلتمية وعشرين أربعين", ["320", "40"]],
+    ["مية وخمسة وتمانين عشرين", ["185", "20"]],
+    ["ميتين وخمسين مية وعشرين", ["250", "120"]],
+    ["two hundred fifty sixty", ["250", "60"]],
+  ])("%s → two numbers", (text, want) => {
+    expect(values(text)).toEqual(want);
+  });
+  it.each([
+    ["مية عشرين", []], // could be 120 with the و dropped
+    ["ميتين ستين", []],
+    ["ألفين خمسمية", []],
+    ["عشرين تلاتين", []], // a range
+    ["مية ميتين", []],
+    ["مية وخمسة عشرين", []], // could be 125
+    ["مية وخمسة وتمانين ميتين", []], // the second is not smaller
+    ["two fifty sixty", []], // two fifty is 250
+    ["ميتين وخمسين عشرين تلاتين", ["250"]], // the size stands; the range after it is unreadable
+  ])("%s → no guess", (text, want) => {
+    expect(values(text)).toEqual(want);
+  });
+  it("couldContinue", () => {
+    expect(couldContinue(250, 60, "ar")).toBe(false);
+    expect(couldContinue(200, 60, "ar")).toBe(true);
+    expect(couldContinue(105, 20, "ar")).toBe(true);
+    expect(couldContinue(105, 20, "en")).toBe(false);
+    expect(couldContinue(2, 50, "en")).toBe(true);
+  });
+});
+

@@ -60,12 +60,14 @@ export function boardEntries(
   lines: readonly BoardLine[],
   counts: { total: number; elapsed: number; left: number },
   behindPct: number,
+  /** The rep's category targets set apart from the sum (B2), code → amount; a category without one uses the sum. */
+  groupTargets: Readonly<Record<string, number>> = {},
 ): BoardEntry[] {
   const daily = lines.filter((l) => l.kind !== "coverage");
   const sales = daily.filter((l) => l.kind === "sales");
   const targets = new Map(sales.map((l) => [l.lineId, l.target]));
   const achieved = new Map(sales.map((l) => [l.lineId, l.achieved]));
-  const groups = groupTotals(sales, achieved, targets);
+  const groups = groupTotals(sales, achieved, targets, groupTargets);
   const inGroup = new Set(groups.flatMap((g) => g.lineIds));
   // A category's total line belongs to its category; it is never its own entry.
   const totalOf = new Set(groups.map((g) => g.groupCode));

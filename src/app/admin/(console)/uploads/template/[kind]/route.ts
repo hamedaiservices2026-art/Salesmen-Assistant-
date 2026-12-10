@@ -1,4 +1,4 @@
-import { isDailyLine } from "@/domain/lines";
+import { groupName, isDailyLine, schemeGroups } from "@/domain/lines";
 import { requireRole } from "@/server/auth/guard";
 import { loadLines } from "@/server/repos/month-data";
 import { isKind } from "@/server/admin/upload-request-shared";
@@ -16,8 +16,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
   const ctx = await requireRole(["admin"]);
   const { kind } = await params;
   if (!isKind(kind)) return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
-  const lines = (await loadLines(ctx)).filter(isDailyLine);
-  const file = await buildTemplate(kind, lines.map((l) => ({ code: l.code, nameAr: l.nameAr, unit: l.unit })));
+  const all = await loadLines(ctx);
+  const lines = all.filter(isDailyLine);
+  const categories = kind === "targets" ? schemeGroups(all).map((g) => ({ code: g.code, nameAr: groupName(g.code, "ar"), unit: g.unit })) : [];
+  const file = await buildTemplate(kind, lines.map((l) => ({ code: l.code, nameAr: l.nameAr, unit: l.unit })), categories);
   return new Response(new Uint8Array(file), {
     headers: {
       "Content-Type": XLSX,

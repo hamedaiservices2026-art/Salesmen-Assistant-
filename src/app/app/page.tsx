@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { requireCtx } from "@/server/auth/guard";
 import { getCompanyPrefs } from "@/server/repos/company";
 import { focusName } from "@/domain/focus";
-import { groupName, groupTotals, isDailyLine, lineName as localLineName } from "@/domain/lines";
+import { groupName, lineName as localLineName } from "@/domain/lines";
 import type { Locale } from "@/i18n/config";
 import { unitLabel as labelFor } from "@/ui/unit-label";
 import { getMonthView } from "@/server/repos/month-view";
@@ -68,17 +68,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }));
 
   // Category subtotals (the sum of each category's lines; computed, never stored): today and the month.
-  const daily = view.lines.filter(isDailyLine);
-  const todayAmounts = new Map(daily.map((l) => [l.lineId, l.days.find((d) => d.date === today)?.amount ?? 0]));
-  const monthGroups = groupTotals(daily, new Map(daily.map((l) => [l.lineId, l.achieved])), new Map(daily.map((l) => [l.lineId, l.target])));
-  const todayGroups = new Map(groupTotals(daily, todayAmounts).map((g) => [g.groupCode, g.total]));
-  const groupRows = monthGroups.map((g) => {
+  // The month's target is the rep's own category target when the admin set one (B2), else the sum.
+  const groupRows = view.groups.map((g) => {
     const label = labelFor((k) => tRoot(k as never), g.unit, prefs.currency);
     return {
       code: g.groupCode,
       name: groupName(g.groupCode, locale as Locale),
-      month: t("groupMonth", { achieved: formatAmount(g.total, g.unit), target: formatAmount(g.target, g.unit), unit: label, pct: formatPercent(g.total, g.target) }),
-      today: t("groupToday", { amount: formatAmount(todayGroups.get(g.groupCode) ?? 0, g.unit), unit: label }),
+      month: t("groupMonth", { achieved: formatAmount(g.achieved, g.unit), target: formatAmount(g.target, g.unit), unit: label, pct: formatPercent(g.achieved, g.target) }),
+      today: t("groupToday", { amount: formatAmount(g.today, g.unit), unit: label }),
     };
   });
   const groupsCard =

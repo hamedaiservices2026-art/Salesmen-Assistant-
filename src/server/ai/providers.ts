@@ -22,7 +22,7 @@ export function getProviders(
     groq: () => groqProvider(config.groq, fetchImpl),
     openrouter: () => openrouterProvider(config.openrouter, fetchImpl),
   };
-  return providerOrder(kind)
+  return providerOrder(kind, config.order)
     .map((name) => make[name]?.())
     .filter((p): p is AiProvider => p !== undefined && p.modelFor(kind) !== null);
 }

@@ -4,7 +4,8 @@ import { todayIn, type ISODate } from "@/domain/calendar";
 import { assertRole } from "@/server/auth/roles";
 import type { Ctx } from "@/server/ctx";
 import { getCompanyAi } from "@/server/ai/consent";
-import type { AiKind } from "@/server/ai/config";
+import { providerOrder, readAiConfig, type AiConfig, type AiKind, type ProviderName } from "@/server/ai/config";
+import { aiWarnings, type AiWarning } from "./ai-watch";
 import { COMPANY_DAY } from "@/server/ai/limits";
 import type { UsageOutcome } from "@/server/ai/usage";
 
@@ -18,6 +19,10 @@ export type AiUsageView = {
   failures: { outcome: UsageOutcome; count: number }[];
   enabled: boolean;
   envDisabled: boolean;
+  /** The quota watch (plan 4 E3): the deployment near its own day limit, or providers answering busy. */
+  warnings: AiWarning[];
+  /** Each job's providers in the order in force (`AI_<JOB>_ORDER`, else the default). */
+  order: Record<AiKind, ProviderName[]>;
 };
 
 /**
@@ -43,7 +48,10 @@ function shift(date: ISODate, days: number): ISODate {
  * `failed` is every outcome other than `ok`, including quota refusals logged as `rejected` (once
  * per rep, kind, day and reason; a rep's own day limit is not logged; R67).
  */
-export async function getAiUsage(ctx: Ctx, opts: { today: ISODate; days?: number }): Promise<AiUsageView> {
+export async function getAiUsage(
+  ctx: Ctx,
+  opts: { today: ISODate; days?: number; now?: Date; config?: AiConfig },
+): Promise<AiUsageView> {
   assertRole(ctx, ["admin"]);
   const n = Math.min(Math.max(Math.floor(opts.days ?? DEFAULT_DAYS), 1), MAX_DAYS);
   const first = shift(opts.today, -(n - 1));
@@ -53,7 +61,10 @@ export async function getAiUsage(ctx: Ctx, opts: { today: ISODate; days?: number
     gte(s.aiUsage.createdAt, sql`(${first}::timestamp at time zone ${ctx.timeZone})`),
   );
 
-  const [usage, failures, counters, ai] = await Promise.all([
+  const now = opts.now ?? new Date();
+  const config = opts.config ?? readAiConfig(process.env);
+  const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+  const [usage, failures, counters, ai, global, hour] = await Promise.all([
     ctx.db
       .select({
         date: day,
@@ -80,6 +91,24 @@ export async function getAiUsage(ctx: Ctx, opts: { today: ISODate; days?: number
         ),
       ),
     getCompanyAi(ctx),
+    // The deployment's own day counters (scope `global`, UTC day: what `reserveAi` limits against).
+    // Only a share above 80% is shown, never another company's figures.
+    ctx.db
+      .select({ kind: s.aiCounters.kind, count: s.aiCounters.count })
+      .from(s.aiCounters)
+      .where(and(eq(s.aiCounters.scope, "global"), eq(s.aiCounters.bucket, now.toISOString().slice(0, 10)))),
+    // The last hour of requests that reached a provider, deployment-wide (provider health is shared):
+    // busy = refused as rate limited (429) or provider error (503 and others), or answered only by
+    // the primary model's fallback after a 503/429.
+    ctx.db
+      .select({
+        kind: s.aiUsage.kind,
+        requests: sql<number>`count(*)::int`,
+        busy: sql<number>`(count(*) filter (where ${s.aiUsage.outcome} in ('rate_limited', 'provider_error') or ${s.aiUsage.fallback}))::int`,
+      })
+      .from(s.aiUsage)
+      .where(and(gte(s.aiUsage.createdAt, hourAgo), sql`${s.aiUsage.outcome} <> 'rejected'`))
+      .groupBy(s.aiUsage.kind),
   ]);
 
   const days: AiUsageView["days"] = [];
@@ -96,5 +125,12 @@ export async function getAiUsage(ctx: Ctx, opts: { today: ISODate; days?: number
     failures: failures.map((f) => ({ outcome: f.outcome as UsageOutcome, count: f.count })).sort((a, b) => b.count - a.count || a.outcome.localeCompare(b.outcome)),
     enabled: ai.enabled,
     envDisabled: ai.envDisabled,
+    warnings: aiWarnings({
+      globalUsed: Object.fromEntries(KINDS.map((k) => [k, global.find((g) => g.kind === k)?.count ?? 0])) as Record<AiKind, number>,
+      globalDay: config.globalDay,
+      hour: Object.fromEntries(KINDS.map((k) => { const h = hour.find((x) => x.kind === k); return [k, { requests: h?.requests ?? 0, busy: h?.busy ?? 0 }]; })) as Record<AiKind, { requests: number; busy: number }>,
+      firstProvider: Object.fromEntries(KINDS.map((k) => [k, providerOrder(k, config.order)[0] ?? null])) as Record<AiKind, ProviderName | null>,
+    }),
+    order: Object.fromEntries(KINDS.map((k) => [k, providerOrder(k, config.order)])) as Record<AiKind, ProviderName[]>,
   };
 }

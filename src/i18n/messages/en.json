@@ -389,7 +389,9 @@
     "collectedCash": "Collected: cash",
     "collectedPos": "Collected: POS (card)",
     "collectedTransfer": "Collected: bank transfer",
-    "collectionCheck": "The collection report's Total is {stated} but cash, POS and transfer read add up to {parts}. Check the figures."
+    "collectionCheck": "The collection report's Total is {stated} but cash, POS and transfer read add up to {parts}. Check the figures.",
+    "voiceUnclear": "We could not be sure what you said for: {fields} (a fraction, a half, two numbers or a range). Nothing was guessed: enter them yourself.",
+    "listJoin": ", "
   },
   "commission": {
     "title": "Commission",
@@ -643,7 +645,21 @@
         "errors": "{count, plural, =1 {1 error} other {# errors}}",
         "notApplied": "not applied"
       },
-      "moneyMissing": "{count, plural, one {# day without money} other {# days without money}}"
+      "moneyMissing": "{count, plural, one {# day without money} other {# days without money}}",
+      "categories": {
+        "title": "Categories this month",
+        "aside": "The month's sales against target and pace, over the reps with a target on it",
+        "empty": "No category has a target this month.",
+        "figures": "{achieved} of {target} {unit} · {pct}%",
+        "expected": "expected so far {expected} {unit}",
+        "reps": "{count, plural, one {# rep} other {# reps}}"
+      },
+      "unmatched": {
+        "title": "Report items waiting for a mapping",
+        "count": "{count, plural, =0 {Nothing waiting} one {# name waiting} other {# names waiting}}",
+        "hint": "Names read from report photos that match no line. Map each one once and it is counted from then on.",
+        "link": "Open the mapping screen"
+      }
     },
     "companies": {
       "title": "Companies",
@@ -999,14 +1015,21 @@
         "source": {
           "form": "Admin form",
           "excel": "Excel upload"
-        }
+        },
+        "category": "{name} (category)"
       },
       "groups": {
         "title": "Category targets · {month}",
-        "aside": "The sum of each category's line targets, computed",
-        "rep": "Rep"
+        "aside": "Each category's target: its own when set, else the sum of its sizes' targets",
+        "rep": "Rep",
+        "sum": "sizes add up to {sum}",
+        "own": "own target",
+        "differs": "differs from the sum of sizes",
+        "note": "To give a category a target apart from the sum of its sizes, type it in the category's column of the grid above. Leave the cell empty to keep the sum of sizes. Zero means a target of zero."
       },
-      "carried": "{month} targets are not entered yet, so reps use the {from} targets. The cells are filled with them; edit and save to record the {month} targets."
+      "carried": "{month} targets are not entered yet, so reps use the {from} targets. The cells are filled with them; edit and save to record the {month} targets.",
+      "categoryColumn": "{name} (category target, optional)",
+      "categoryPlaceholder": "sum of sizes"
     },
     "schemes": {
       "title": "Commission plan",
@@ -1345,7 +1368,8 @@
       "submitting": "Uploading…",
       "targets": {
         "title": "Monthly targets",
-        "hint": "A new target replaces the old one and every change is logged."
+        "hint": "A new target replaces the old one and every change is logged.",
+        "categoryHint": "Optional: for a category target apart from the sum of its sizes, write group: and the category code in the line column (for example group:beverage), as listed on the template's lines sheet."
       },
       "daily": {
         "title": "Daily sales and collections",
@@ -1421,7 +1445,45 @@
         },
         "aside": "Last {count}"
       },
-      "columnsLabel": "Columns"
+      "columnsLabel": "Columns",
+      "reps": {
+        "title": "Reps and supervisors",
+        "hint": "Create rep and supervisor accounts from an Excel file. Check the file first: you see the accounts or each row's problems. The file is applied entirely or not at all.",
+        "limits": "Up to 200 accounts per file, largest file 1 MB. Each login is unique: a phone number or lowercase English letters.",
+        "check": "Check the file",
+        "create": "Create the accounts",
+        "ready": "{count, plural, one {# account} other {# accounts}} ready to create. Nothing has been created yet.",
+        "refused": "No account was created. The file has {count, plural, one {# problem} other {# problems}}; fix them and check the file again.",
+        "created": "{count, plural, one {# account created} other {# accounts created}}",
+        "once": "The invite links are shown here once only and are not kept. Download the sheet now and send each person his link. For a new link later, use the Reps page. Each link works for 7 days.",
+        "download": "Download the links sheet",
+        "previewLabel": "Accounts to create",
+        "companyLanguage": "company language",
+        "roles": {
+          "rep": "Rep",
+          "supervisor": "Supervisor"
+        },
+        "cols": {
+          "name": "Name",
+          "login": "Login",
+          "role": "Role",
+          "supervisor": "Supervisor",
+          "language": "Language",
+          "link": "Invite link"
+        },
+        "reasons": {
+          "missing": "The cell is empty",
+          "invalid_login": "The login is not valid: 3 to 32 lowercase English letters, digits, . _ or -",
+          "invalid_role": "The role must be rep or supervisor",
+          "invalid_language": "The language must be ar, en or ur",
+          "name_too_long": "The name is longer than 100 characters",
+          "duplicate": "The login appears twice in the file",
+          "taken": "This login is already in use",
+          "unknown_supervisor": "No active supervisor with this login in your company or in the file",
+          "supervisor_not_for_supervisor": "A supervisor has no supervisor; leave the cell empty",
+          "too_many_rows": "The file has more than 200 accounts"
+        }
+      }
     },
     "policies": {
       "title": "Company policies",
@@ -1614,6 +1676,15 @@
             "bad_request": "The file was not suitable",
             "rejected": "The company's daily limit was reached"
           }
+        },
+        "watch": {
+          "title": "Quota watch",
+          "none": "No warning now: today's use is under 80% of this service's limit, and the providers are answering normally.",
+          "day": "{kind}: {pct}% of the whole service's daily limit is used. At 100%, {kind} stops until tomorrow.",
+          "busy": "{kind}: {pct}% of {requests} requests in the last hour got a busy or rate-limit answer (503 or 429) from {provider}.",
+          "fix": "If this repeats: ask your technical contact to add a paid key and put its provider first with the environment variable below (no code change).",
+          "order": "Provider order now",
+          "orderRow": "{kind}: {order} (variable {variable})"
         }
       }
     },
@@ -2109,7 +2180,8 @@
     "back": "History",
     "moneyCollectedCash": "of which cash",
     "moneyCollectedPos": "of which POS (card)",
-    "moneyCollectedTransfer": "of which bank transfer"
+    "moneyCollectedTransfer": "of which bank transfer",
+    "categoryTargetSet": "Category target set on its own (sizes add up to {sum})"
   },
   "install": {
     "title": "Put the app on your Home Screen",

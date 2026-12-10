@@ -157,6 +157,34 @@ export const targets = pgTable(
   (t) => [uniqueIndex("targets_user_period_line").on(t.userId, t.year, t.month, t.lineId)],
 );
 
+/**
+ * A rep's category target for one month, set apart from the sum of the category's line targets
+ * (plan 4 B2). Optional: without a row the category's target is the sum of its lines, as before.
+ * `group_code` names a category (`target_lines.group_code`); the amount is in the category's unit.
+ * A stored 0 is a real target of zero. Carried into later months with the line targets
+ * (`resolveTargets`, read time, never copied).
+ */
+export const categoryTargets = pgTable(
+  "category_targets",
+  {
+    id: id(),
+    companyId: companyId(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    year: integer("year").notNull(),
+    month: integer("month").notNull(),
+    groupCode: text("group_code").notNull(),
+    amount: amount("amount").notNull(),
+    ...stamps(),
+  },
+  (t) => [
+    uniqueIndex("category_targets_user_period_group").on(t.userId, t.year, t.month, t.groupCode),
+    index("category_targets_company_period").on(t.companyId, t.year, t.month),
+    check("category_targets_amount", sql`${t.amount} >= 0`),
+  ],
+);
+
 /** Every change to a monthly target, from the admin form or an Excel upload: who, when, old and new amount. */
 export const targetChanges = pgTable(
   "target_changes",
@@ -166,9 +194,9 @@ export const targetChanges = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id),
-    lineId: text("line_id")
-      .notNull()
-      .references(() => targetLines.id),
+    /** The line changed; null for a category target change (`groupCode`). Exactly one of the two is set. */
+    lineId: text("line_id").references(() => targetLines.id),
+    groupCode: text("group_code"),
     year: integer("year").notNull(),
     month: integer("month").notNull(),
     oldAmount: amount("old_amount"),
@@ -180,7 +208,10 @@ export const targetChanges = pgTable(
     uploadId: text("upload_id").references(() => uploads.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("target_changes_company_created").on(t.companyId, t.createdAt)],
+  (t) => [
+    index("target_changes_company_created").on(t.companyId, t.createdAt),
+    check("target_changes_line_or_group", sql`(${t.lineId} IS NULL) <> (${t.groupCode} IS NULL)`),
+  ],
 );
 
 export const dailyCloses = pgTable(
