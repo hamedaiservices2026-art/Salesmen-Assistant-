@@ -1671,6 +1671,15 @@
             "bad_request": "The file was not suitable",
             "rejected": "The company's daily limit was reached"
           }
+        },
+        "watch": {
+          "title": "Quota watch",
+          "none": "No warning now: today's use is under 80% of this service's limit, and the providers are answering normally.",
+          "day": "{kind}: {pct}% of the whole service's daily limit is used. At 100%, {kind} stops until tomorrow.",
+          "busy": "{kind}: {pct}% of {requests} requests in the last hour got a busy or rate-limit answer (503 or 429) from {provider}.",
+          "fix": "If this repeats: ask your technical contact to add a paid key and put its provider first with the environment variable below (no code change).",
+          "order": "Provider order now",
+          "orderRow": "{kind}: {order} (variable {variable})"
         }
       }
     },

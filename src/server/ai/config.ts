@@ -12,6 +12,12 @@ export type AiConfig = {
   globalMinute: Record<AiKind, number | null>;
   /** Characters of context the assistant may send in one request (`AI_CONTEXT_MAX`, 5 000–60 000; R81). */
   contextMax: number;
+  /**
+   * The provider order per job set by `AI_VISION_ORDER`, `AI_STT_ORDER`, `AI_CHAT_ORDER` (plan 4 E3):
+   * the providers listed come first, the others of the job keep their default order after them.
+   * Left out (or nothing valid listed): the default order.
+   */
+  order?: Partial<Record<AiKind, ProviderName[]>>;
 };
 
 type Env = Record<string, string | undefined>;
@@ -84,8 +90,15 @@ export function readAiConfig(env: Env): AiConfig {
     globalMinute[kind] = intIn(env[`AI_GLOBAL_MINUTE_${suffix}`], 1, 100_000);
   }
 
+  const order: Partial<Record<AiKind, ProviderName[]>> = {};
+  for (const [kind, suffix] of kinds) {
+    const listed = parseOrder(kind, env[`AI_${suffix}_ORDER`]);
+    if (listed.length > 0) order[kind] = listed;
+  }
+
   return {
     mode,
+    ...(Object.keys(order).length > 0 ? { order } : {}),
     gemini: {
       key: key(env.GEMINI_API_KEY),
       visionModel: modelId(env.AI_GEMINI_VISION_MODEL, DEFAULT_GEMINI_MODEL),
@@ -109,7 +122,28 @@ export function readAiConfig(env: Env): AiConfig {
   };
 }
 
-export function providerOrder(kind: AiKind): ProviderName[] {
-  if (kind === "stt") return ["groq", "gemini"];
-  return ["gemini", "openrouter"];
+const DEFAULT_ORDER: Record<AiKind, readonly ProviderName[]> = {
+  vision: ["gemini", "openrouter"],
+  stt: ["groq", "gemini"],
+  chat: ["gemini", "openrouter"],
+};
+
+/**
+ * `AI_<JOB>_ORDER`: provider names separated by commas (`openrouter,gemini`), case and spaces
+ * ignored. Only the job's own providers count; an unknown or repeated name is dropped, never an error.
+ */
+export function parseOrder(kind: AiKind, raw: string | undefined): ProviderName[] {
+  if (raw === undefined || raw.length > 100) return [];
+  const out: ProviderName[] = [];
+  for (const part of raw.split(",")) {
+    const name = part.trim().toLowerCase() as ProviderName;
+    if (DEFAULT_ORDER[kind].includes(name) && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/** The job's providers in fallback order: the configured ones first (`AiConfig.order`), then the rest in the default order. */
+export function providerOrder(kind: AiKind, order?: AiConfig["order"]): ProviderName[] {
+  const first = order?.[kind] ?? [];
+  return [...first, ...DEFAULT_ORDER[kind].filter((p) => !first.includes(p))];
 }

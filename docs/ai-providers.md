@@ -162,6 +162,25 @@ Reading the tables: every Gemini and Groq row passes on a model that is up. The 
 
 **What to do with the first real report.** Open `/admin/ai/mapping` and write each field's name as the report prints it. Until then the reader relies on the built-in names.
 
+## Provider order and the quota watch (plan 4 E3)
+
+**Order switch.** Each job tries its providers in a fixed default order: photos `gemini,openrouter`, voice `groq,gemini`, questions `gemini,openrouter`. To change it without a code change, set a server environment variable on Vercel and redeploy:
+
+| Variable | Job | Names it accepts |
+|---|---|---|
+| `AI_VISION_ORDER` | report photos | `gemini`, `openrouter` |
+| `AI_STT_ORDER` | voice notes | `groq`, `gemini` |
+| `AI_CHAT_ORDER` | assistant questions | `gemini`, `openrouter` |
+
+The value is a list of names separated by commas, for example `AI_VISION_ORDER=openrouter,gemini`. Case and spaces do not matter. A name that is not one of the job's providers, or a repeated name, is ignored; providers left out keep their default place after the listed ones, so a typo can never switch a provider off. A provider without its key is still skipped, whatever the order. Example: after paying for OpenRouter, `AI_VISION_ORDER=openrouter` makes photos try OpenRouter first and Gemini second. The admin AI usage page shows the order in force for each job and the variable that sets it. Code: `parseOrder` and `providerOrder` in `src/server/ai/config.ts`.
+
+**Quota watch.** The admin AI usage page (`/admin/ai/usage`) shows a warning card when:
+
+- the deployment-wide counter for today (UTC day) has reached 80 percent of `AI_GLOBAL_DAY_VISION`, `AI_GLOBAL_DAY_STT` or `AI_GLOBAL_DAY_CHAT` (no warning when a limit is 0); or
+- in the last hour, more than 20 percent of a job's requests, with at least 5 requests, were busy: the provider answered 429 (rate limited) or 503 (overloaded), or the answer came from a fallback model or provider. Rejected requests (our own limits) do not count.
+
+The warning names the job and its first provider and says what to do: raise the daily limit, move to a paid key, or switch the order. The busy share is counted per job, not per provider, because a usage row records the provider that answered, not every provider tried. Both checks read deployment-wide figures but show only a percentage, never another company's numbers. Thresholds are constants in `src/server/admin/ai-watch.ts` (`DAY_WARN_PCT`, `BUSY_WARN_PCT`, `BUSY_MIN_REQUESTS`). Tests: `src/server/admin/ai-watch.test.ts`, `src/server/ai/config.test.ts`.
+
 ## Hosts to allow for outbound requests
 
 `generativelanguage.googleapis.com`, `api.groq.com`, `openrouter.ai`, and the project's `<ref>.supabase.co`.
