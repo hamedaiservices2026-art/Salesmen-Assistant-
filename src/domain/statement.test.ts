@@ -73,8 +73,8 @@ describe("statementSections", () => {
     const bev = s[0]!;
     expect(bev.lines.map((l) => l.lineId)).toEqual(["c185", "c250", "kinza"]);
     expect(bev.lines.map((l) => l.pct)).toEqual([20, 10, 9]);
-    expect(bev.subtotal).toEqual({ unit: "cases", target: 700, achieved: 90, pct: 12 });
-    expect(s[1]!.subtotal).toEqual({ unit: "cases", target: 0, achieved: 7, pct: null });
+    expect(bev.subtotal).toEqual({ unit: "cases", target: 700, targetSum: 700, targetSet: false, achieved: 90, pct: 12 });
+    expect(s[1]!.subtotal).toEqual({ unit: "cases", target: 0, targetSum: 0, targetSet: false, achieved: 7, pct: null });
     expect(s[2]!.subtotal).toBeNull();
     expect(s[2]!.lines.map((l) => l.lineId)).toEqual(["coll"]);
   });

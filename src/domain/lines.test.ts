@@ -43,8 +43,8 @@ describe("groups and sizes", () => {
   ];
   it("sums each group's lines and targets, skipping mixed units and ungrouped lines", () => {
     expect(groupTotals(lines, new Map([["a", 40], ["b", 60], ["f", 15], ["n", 9]]), { a: 100, b: 200 })).toEqual([
-      { groupCode: "beverage", unit: "cases", lineIds: ["a", "b"], total: 100, target: 300 },
-      { groupCode: "food", unit: "cases", lineIds: ["f"], total: 15, target: 0 },
+      { groupCode: "beverage", unit: "cases", lineIds: ["a", "b"], total: 100, target: 300, targetSum: 300, targetSet: false },
+      { groupCode: "food", unit: "cases", lineIds: ["f"], total: 15, target: 0, targetSum: 0, targetSet: false },
     ]);
   });
   it("converts packs to cases exactly and rounds half up", () => {
