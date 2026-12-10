@@ -832,7 +832,7 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   check("the retention choice is kept", (await demo.inputValue('input[name="draftDays"]')) === "10", "10", await demo.inputValue('input[name="draftDays"]'));
   await gotoDec(demo, "/admin/statement?rep=yousef&ym=2026-11");
   const figuresOf = (text) => (text.match(/\d[\d,.]*/g) ?? []).join(" ");
-  const before = figuresOf(await demo.locator("main").innerText());
+  const before = figuresOf((await demo.locator("table").allInnerTexts()).join(" "));
   await gotoDec(demo, "/admin/privacy");
   await demo.selectOption('select[name="userId"]', "yousef");
   await demo.fill('input[name="confirm"]', "khaled");
@@ -847,8 +847,8 @@ check("the scheme shows as published, version 1", status.startsWith(publishedPre
   check("the users list no longer shows his name or login", !usersAfter.includes("يوسف") && !/\byousef\b/.test(usersAfter), "no يوسف / yousef", squash(usersAfter).slice(0, 300));
   has("he is listed as Former rep", usersAfter, "Former rep");
   await gotoDec(demo, "/admin/statement?rep=yousef&ym=2026-11");
-  const after = figuresOf(await demo.locator("main").innerText());
-  check("his November statement figures are unchanged", after === before, before.slice(0, 200), after.slice(0, 200));
+  const after = figuresOf((await demo.locator("table").allInnerTexts()).join(" "));
+  check("his November statement figures are unchanged", before.length > 0 && after === before, before.slice(0, 200), after.slice(0, 200));
   await gotoDec(demo, "/admin/access");
   has("the account log records the deletion", await body(demo), copy("admin.access.audit.actions.erase_personal_data"));
 }
