@@ -17,6 +17,7 @@ import type { FileStore } from "@/server/files/store";
 import { checkPostHeaders, readCappedBody } from "@/server/http/guarded-post";
 import { currentDay } from "@/server/today";
 import { mslPhotoPrompt } from "./prompt";
+import { reportError } from "@/server/ops/report";
 
 // POST /app/ai/msl-photo: one photo of the handheld's MSI Review screen read into a draft the rep
 // checks. The same guards and order as the close photo (`close-photo.ts`): own context, headers
@@ -167,6 +168,7 @@ export async function handleMslPhotoPost(request: Request, ctx: Ctx | null, deps
     }
   } catch (e) {
     console.error("msl photo failed", e instanceof Error ? e.name : "unknown error");
+    if (ctx) await reportError(ctx.db, { source: "ai", route: "/app/ai/msl-photo", error: e, companyId: ctx.companyId });
     return json(500, { reason: "failed" });
   }
 }

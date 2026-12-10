@@ -78,6 +78,10 @@ export const users = pgTable("users", {
   /** The version of the one-time AI notice this user accepted; 0 = never (plan 3). */
   aiNoticeVersion: integer("ai_notice_version").notNull().default(0),
   aiNoticeAt: timestamp("ai_notice_at", { withTimezone: true }),
+  /** When this user last signed in (a session was created); for the access review (plan 4 F). */
+  lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+  /** Set when an admin deleted this person's personal data on request (plan 4 F): the row stays as "Former rep". */
+  erasedAt: timestamp("erased_at", { withTimezone: true }),
   ...stamps(),
 });
 
@@ -825,4 +829,94 @@ export const mslVisits = pgTable(
     ...stamps(),
   },
   (t) => [index("msl_visits_company_date").on(t.companyId, t.visitDate), index("msl_visits_company_user_date").on(t.companyId, t.userId, t.visitDate)],
+);
+
+/**
+ * Server errors for the owner's health page (plan 4 F). One row per error group and UTC hour:
+ * where (`source`, a route pattern without ids or query), what (`error_class`, a scrubbed and
+ * truncated `message`), how often (`count`) and when (`first_seen_at`, `last_seen_at`). Never a
+ * request body, a photo, a name or a figure. `company_id` is set when the caller's company is
+ * known. `alerted_at`: when an alert email named this group.
+ */
+export const errorLog = pgTable(
+  "error_log",
+  {
+    id: id(),
+    companyId: text("company_id").references(() => companies.id),
+    fingerprint: text("fingerprint").notNull(),
+    hour: timestamp("hour", { withTimezone: true }).notNull(),
+    source: text("source", { enum: ["render", "action", "route", "cron", "ai", "job"] }).notNull(),
+    route: text("route").notNull(),
+    errorClass: text("error_class").notNull(),
+    message: text("message").notNull(),
+    count: integer("count").notNull().default(1),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    alertedAt: timestamp("alerted_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("error_log_fingerprint_hour").on(t.fingerprint, t.hour),
+    index("error_log_last_seen").on(t.lastSeenAt),
+    index("error_log_company_last_seen").on(t.companyId, t.lastSeenAt),
+  ],
+);
+
+/**
+ * Platform state of the operations jobs, a single row (`id` = 1): the last daily job run (time,
+ * whether it finished, its counts) and the last alert email (at most one per hour).
+ */
+export const opsState = pgTable(
+  "ops_state",
+  {
+    id: integer("id").primaryKey(),
+    lastCronAt: timestamp("last_cron_at", { withTimezone: true }),
+    lastCronOk: boolean("last_cron_ok"),
+    lastCronResult: jsonb("last_cron_result").$type<Record<string, unknown>>(),
+    lastAlertAt: timestamp("last_alert_at", { withTimezone: true }),
+  },
+  (t) => [check("ops_state_single_row", sql`${t.id} = 1`)],
+);
+
+/**
+ * A company's retention choices (plan 4 F); no row = the defaults. `draft_days`: report photos read
+ * for a close and AI draft receipts (1 to 30, default 14); `usage_days`: the AI usage log (7 to 90,
+ * default 90); `error_days`: this company's rows of the error log (7 to 30, default 30).
+ */
+export const retentionSettings = pgTable(
+  "retention_settings",
+  {
+    companyId: text("company_id")
+      .primaryKey()
+      .references(() => companies.id),
+    draftDays: integer("draft_days").notNull().default(14),
+    usageDays: integer("usage_days").notNull().default(90),
+    errorDays: integer("error_days").notNull().default(30),
+    updatedBy: text("updated_by").references(() => users.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("retention_settings_draft_days", sql`${t.draftDays} between 1 and 30`),
+    check("retention_settings_usage_days", sql`${t.usageDays} between 7 and 90`),
+    check("retention_settings_error_days", sql`${t.errorDays} between 7 and 30`),
+  ],
+);
+
+/**
+ * Who did what to an account (plan 4 F): sign out everywhere, disable, enable, delete personal data,
+ * retention change. Ids and codes only (no name, no login); `actor_id` and `target_user_id` are
+ * plain text so an erased or removed user never breaks the log.
+ */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: id(),
+    companyId: companyId(),
+    actorId: text("actor_id").notNull(),
+    actorRole: text("actor_role", { enum: ["rep", "supervisor", "admin", "owner"] }).notNull(),
+    action: text("action", { enum: ["sign_out_everywhere", "disable", "enable", "erase_personal_data", "retention_change"] }).notNull(),
+    targetUserId: text("target_user_id"),
+    detail: jsonb("detail").$type<Record<string, string | number | boolean | null>>().notNull().default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_log_company_created").on(t.companyId, t.createdAt)],
 );

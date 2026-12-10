@@ -6,6 +6,9 @@ import { sweepMessages } from "@/server/assistant/conversation";
 import { sweepFiles } from "@/server/files/files";
 import { getFileStore, type FileStore } from "@/server/files/store";
 import { sweepSubmissions } from "@/server/repos/close-submissions";
+import { sweepErrors } from "@/server/ops/error-log";
+import { sweepCompanyRetention } from "@/server/ops/retention";
+import { reportError } from "@/server/ops/report";
 
 /** Least time between two runs started by one server instance (R59). */
 export const MAINTENANCE_INTERVAL_MS = 10 * 60_000;
@@ -15,9 +18,20 @@ const MAX_BATCHES = 5;
 const ROW_BATCH = 1000;
 const FILE_BATCH = 50;
 
-export type MaintenanceResult = { files: number; messages: number; usage: number; drafts: number; counters: number; submissions: number };
+export type MaintenanceResult = {
+  files: number;
+  messages: number;
+  usage: number;
+  drafts: number;
+  counters: number;
+  submissions: number;
+  /** Rows acted on by the companies' own retention choices (plan 4 F): photos marked for the sweep, receipts and usage rows deleted. */
+  retention: number;
+  /** Error-log rows past retention. */
+  errors: number;
+};
 
-const NOTHING: MaintenanceResult = { files: 0, messages: 0, usage: 0, drafts: 0, counters: 0, submissions: 0 };
+const NOTHING: MaintenanceResult = { files: 0, messages: 0, usage: 0, drafts: 0, counters: 0, submissions: 0, retention: 0, errors: 0 };
 
 let lastRunAt: number | null = null;
 
@@ -31,7 +45,7 @@ export function resetMaintenanceThrottle(): void {
  * sweep only (it is logged by class name; nothing else is written) and what was deleted before it
  * is still counted.
  */
-async function drain(name: string, sweep: () => Promise<number>, batch: number): Promise<number> {
+async function drain(db: Db, name: string, sweep: () => Promise<number>, batch: number): Promise<number> {
   let total = 0;
   try {
     for (let i = 0; i < MAX_BATCHES; i++) {
@@ -41,6 +55,7 @@ async function drain(name: string, sweep: () => Promise<number>, batch: number):
     }
   } catch (e) {
     console.error(`maintenance: ${name} sweep failed`, e instanceof Error ? e.name : "unknown error");
+    await reportError(db, { source: "job", route: `/maintenance/${name}`, error: e });
   }
   return total;
 }
@@ -63,12 +78,15 @@ export async function runMaintenance(db: Db, now: Date, deps: { store?: FileStor
     // Claimed before the work starts, so two requests at once run it once.
     lastRunAt = at;
   }
-  const drafts = await drain("drafts", () => sweepDrafts(db, now), ROW_BATCH);
+  const drafts = await drain(db, "drafts", () => sweepDrafts(db, now), ROW_BATCH);
+  // Before the photo sweep, so a photo past its company's draft retention is removed in this run.
+  const retention = await drain(db, "retention", () => sweepCompanyRetention(db, now), ROW_BATCH);
   // The store is created here, not by the caller: a bad storage configuration then fails this sweep only.
-  const files = await drain("files", async () => sweepFiles(db, deps.store ?? getFileStore(), now, FILE_BATCH), FILE_BATCH);
-  const messages = await drain("messages", () => sweepMessages(db, now), ROW_BATCH);
-  const usage = await drain("usage", () => sweepUsage(db, now), ROW_BATCH);
-  const counters = await drain("counters", () => sweepCounters(db, now), ROW_BATCH);
-  const submissions = await drain("submissions", () => sweepSubmissions(db, now), ROW_BATCH);
-  return { files, messages, usage, drafts, counters, submissions };
+  const files = await drain(db, "files", async () => sweepFiles(db, deps.store ?? getFileStore(), now, FILE_BATCH), FILE_BATCH);
+  const messages = await drain(db, "messages", () => sweepMessages(db, now), ROW_BATCH);
+  const usage = await drain(db, "usage", () => sweepUsage(db, now), ROW_BATCH);
+  const counters = await drain(db, "counters", () => sweepCounters(db, now), ROW_BATCH);
+  const submissions = await drain(db, "submissions", () => sweepSubmissions(db, now), ROW_BATCH);
+  const errors = await drain(db, "errors", () => sweepErrors(db, now), ROW_BATCH);
+  return { files, messages, usage, drafts, counters, submissions, retention, errors };
 }

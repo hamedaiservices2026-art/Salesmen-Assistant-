@@ -24,6 +24,7 @@ import { parseJsonReply } from "./json";
 import { photoExtractionPrompt } from "./prompts/extract";
 import type { RunDeps } from "./run";
 import type { AiProvider } from "./types";
+import { reportError } from "@/server/ops/report";
 
 /** The photo limit plus room for the multipart framing and the date field (as `/app/files`). */
 export const CLOSE_PHOTO_MAX_BODY = PHOTO_MAX_BYTES + 65_536;
@@ -238,6 +239,7 @@ export async function handleClosePhotoPost(request: Request, ctx: Ctx | null, de
   } catch (e) {
     // Nothing of the error reaches the reply or the log beyond its class name.
     console.error("close photo failed", e instanceof Error ? e.name : "unknown error");
+    if (ctx) await reportError(ctx.db, { source: "ai", route: "/app/ai/close-photo", error: e, companyId: ctx.companyId });
     return json(500, { reason: "failed" });
   }
 }

@@ -19,6 +19,7 @@ import { extractionPrompt } from "./prompts/extract";
 import type { RunDeps } from "./run";
 import { transcribe, type TranscribeFail } from "./transcribe";
 import type { AiProvider } from "./types";
+import { reportError } from "@/server/ops/report";
 
 /** The recording limit plus room for the multipart framing and the date field. */
 export const CLOSE_VOICE_MAX_BODY = AUDIO_MAX_BYTES + 65_536;
@@ -198,6 +199,7 @@ export async function handleCloseVoicePost(request: Request, ctx: Ctx | null, de
   } catch (e) {
     // Nothing of the error (or of what was said) reaches the reply or the log beyond its class name.
     console.error("close voice failed", e instanceof Error ? e.name : "unknown error");
+    if (ctx) await reportError(ctx.db, { source: "ai", route: "/app/ai/close-voice", error: e, companyId: ctx.companyId });
     return json(500, { reason: "failed" });
   }
 }

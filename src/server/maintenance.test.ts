@@ -75,7 +75,7 @@ describe("runMaintenance", () => {
   it("deletes what retention says, returns one count per sweep and keeps the rest", async () => {
     await seedRows();
     const result = await runMaintenance(db, NOW, { store, force: true });
-    expect(result).toEqual({ files: 1, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1 });
+    expect(result).toEqual({ files: 1, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1, retention: 0, errors: 0 });
     expect(await ids(db.select({ id: s.files.id }).from(s.files))).toEqual([ID("b")]);
     expect(await ids(db.select({ id: s.assistantMessages.id }).from(s.assistantMessages))).toEqual(["m-new"]);
     expect(await ids(db.select({ id: s.aiUsage.id }).from(s.aiUsage))).toEqual(["u-new"]);
@@ -98,7 +98,7 @@ describe("runMaintenance", () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const result = await runMaintenance(db, NOW, { store: broken, force: true });
-      expect(result).toEqual({ files: 0, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1 });
+      expect(result).toEqual({ files: 0, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1, retention: 0, errors: 0 });
     } finally {
       quiet.mockRestore();
     }
@@ -116,7 +116,7 @@ describe("runMaintenance", () => {
     delete process.env.SUPABASE_URL;
     try {
       const result = await runMaintenance(db, NOW, { force: true });
-      expect(result).toEqual({ files: 0, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1 });
+      expect(result).toEqual({ files: 0, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1, retention: 0, errors: 0 });
     } finally {
       quiet.mockRestore();
       if (saved.driver === undefined) delete process.env.STORAGE_DRIVER;
@@ -138,11 +138,11 @@ describe("runMaintenance", () => {
   it("without force: a second call within 10 minutes does nothing, one after 10 minutes runs", async () => {
     await seedRows();
     const first = await runMaintenance(db, NOW, { store });
-    expect(first).toEqual({ files: 1, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1 });
+    expect(first).toEqual({ files: 1, messages: 1, usage: 1, drafts: 1, counters: 1, submissions: 1, retention: 0, errors: 0 });
     // new work arrives; a call 5 minutes later is skipped
     await db.insert(s.aiUsage).values(usageRow("u-old-2", ago(91 * DAY)));
     const five = await runMaintenance(db, new Date(NOW.getTime() + 5 * 60_000), { store });
-    expect(five).toEqual({ files: 0, messages: 0, usage: 0, drafts: 0, counters: 0, submissions: 0 });
+    expect(five).toEqual({ files: 0, messages: 0, usage: 0, drafts: 0, counters: 0, submissions: 0, retention: 0, errors: 0 });
     expect(await ids(db.select({ id: s.aiUsage.id }).from(s.aiUsage))).toContain("u-old-2");
     const later = await runMaintenance(db, new Date(NOW.getTime() + MAINTENANCE_INTERVAL_MS), { store });
     expect(later.usage).toBe(1);

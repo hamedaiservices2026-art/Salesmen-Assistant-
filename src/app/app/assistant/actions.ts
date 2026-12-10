@@ -9,6 +9,7 @@ import { ask } from "@/server/assistant/ask";
 import { clearConversation } from "@/server/assistant/conversation";
 import { runMaintenance } from "@/server/maintenance";
 import type { ChatReply } from "@/ui/chat-state";
+import { reportError } from "@/server/ops/report";
 
 /**
  * One question to the assistant, for the signed-in rep only (the session decides who; nothing about
@@ -38,6 +39,7 @@ export async function askAction(question: string, explain?: string): Promise<Cha
     return { ok: true, verdict: r.verdict, facts: r.facts.map((f) => ({ id: f.id, label: f.label, value: f.value })) };
   } catch (e) {
     console.error("assistant ask failed", e instanceof Error ? e.name : "unknown error");
+    await reportError(ctx.db, { source: "ai", route: "/app/assistant", error: e, companyId: ctx.companyId });
     return { ok: false, reason: "failed" };
   }
 }

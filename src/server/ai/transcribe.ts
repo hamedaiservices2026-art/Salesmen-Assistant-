@@ -8,6 +8,7 @@ import type { RunDeps } from "./run";
 import { getProviders } from "./providers";
 import { readAiConfig, type AiConfig } from "./config";
 import type { AiProvider } from "./types";
+import { reportError } from "@/server/ops/report";
 
 /** `audio_type`: providers exist but none takes this recording's type. `timeout`: too little time was left to start. */
 export type TranscribeFail = { ok: false; reason: AiCallFail["reason"] | "too_large" | "unsupported_type" | "empty" | "audio_type" | "timeout" };
@@ -110,6 +111,7 @@ export async function handleTranscribePost(request: Request, ctx: Ctx | null, op
     return await handle(request, ctx, opts);
   } catch (e) {
     console.error("transcribe failed", e instanceof Error ? e.name : "unknown error");
+    if (ctx) await reportError(ctx.db, { source: "ai", route: "/app/ai/transcribe", error: e, companyId: ctx.companyId });
     return json(500, { reason: "failed" });
   }
 }

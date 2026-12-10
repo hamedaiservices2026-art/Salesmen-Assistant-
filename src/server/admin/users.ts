@@ -168,6 +168,8 @@ export async function issueInvite(
           eq(s.users.companyId, ctx.companyId),
           eq(s.users.active, true),
           inArray(s.users.role, [...MANAGED_ROLES]),
+          // A person whose data was deleted on request never gets a new link (plan 4 F).
+          isNull(s.users.erasedAt),
         ),
       )
       .for("update");
@@ -196,10 +198,11 @@ export async function setActive(
   assertRole(ctx, ["admin"]);
   return ctx.db.transaction(async (tx) => {
     const [user] = await tx
-      .select({ id: s.users.id, role: s.users.role, active: s.users.active })
+      .select({ id: s.users.id, role: s.users.role, active: s.users.active, erasedAt: s.users.erasedAt })
       .from(s.users)
       .where(and(eq(s.users.id, userId), eq(s.users.companyId, ctx.companyId), inArray(s.users.role, [...MANAGED_ROLES])));
-    if (!user) return { ok: false as const, error: "not_found" as const };
+    // A person whose data was deleted on request is never turned back on (plan 4 F).
+    if (!user || (active && user.erasedAt !== null)) return { ok: false as const, error: "not_found" as const };
     if (user.id === ctx.userId) return { ok: false as const, error: "self" as const };
     if (!active && user.role === "admin") {
       // Lock the company's active admins so two admins stopping each other at once take turns:

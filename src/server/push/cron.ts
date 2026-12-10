@@ -1,6 +1,8 @@
 import type { Db } from "@/db/client";
 import type { ISODate } from "@/domain/calendar";
 import { runMaintenance, type MaintenanceResult } from "@/server/maintenance";
+import { maybeSendAlert, recordCronRun } from "@/server/ops/alert";
+import { reportError } from "@/server/ops/report";
 import { pushConfig } from "./config";
 import { cronAuthorized } from "./cron-auth";
 import { runDailyPush, type DailyReport, type DailyRun } from "./daily";
@@ -30,6 +32,7 @@ export async function handleDailyCron(
       maintenance = await runMaintenance(deps.db, now, { force: true });
     } catch (e) {
       console.error("cron: maintenance failed", e instanceof Error ? e.name : "unknown error");
+      await reportError(deps.db, { source: "cron", route: "/api/cron/daily/maintenance", error: e }, now);
     }
   }
   let push: CronReply["push"] = "off";
@@ -39,9 +42,14 @@ export async function handleDailyCron(
       push = await runDailyPush(deps.db, { run, sender: deps.sender ?? webPushSender(config), ...(deps.today ? { today: deps.today } : {}) });
     } catch (e) {
       console.error("cron: push failed", e instanceof Error ? e.name : "unknown error");
+      await reportError(deps.db, { source: "cron", route: "/api/cron/daily/push", error: e }, now);
       push = "failed";
     }
   }
   const body: CronReply = { run, push, maintenance };
+  // For the owner's health page: when the job last ran and whether each part finished (counts only).
+  await recordCronRun(deps.db, now, push !== "failed" && (run !== "morning" || maintenance !== null), { run, push: typeof push === "string" ? push : "sent", maintenance: maintenance !== null });
+  // New error groups found since the last alert are mailed here too (at most hourly; off without the keys).
+  await maybeSendAlert(deps.db, now, { env });
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }

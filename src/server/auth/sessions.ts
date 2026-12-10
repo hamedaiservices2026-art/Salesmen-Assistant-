@@ -40,6 +40,8 @@ export async function createSession(db: Db, userId: string, now: Date = new Date
     tokenHash: hashToken(token),
     expiresAt: new Date(now.getTime() + sessionTtlMs(user.role)),
   });
+  // For the access review (plan 4 F): a new session is a sign-in (PIN, password or invite link).
+  await db.update(s.users).set({ lastSignInAt: now }).where(eq(s.users.id, userId));
   return token;
 }
 
