@@ -44,3 +44,7 @@ next-env.d.ts
 # local
 .superpowers/
 .data/
+
+# database exports (pnpm db:export): real data, never committed
+/backups/
+*.ndjson.gz

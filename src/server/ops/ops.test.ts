@@ -48,6 +48,7 @@ describe("error log: what is kept", () => {
     expect(m).toContain("<url x.supabase.co>");
     expect(scrubMessage("ab ".repeat(200)).length).toBe(160);
     expect(scrubMessage(undefined)).toBe("");
+    expect(scrubMessage("connect postgres://postgres.ref:pa55word@db.example.co:5432/postgres failed")).toBe("connect <url db.example.co> failed");
   });
 
   it("keeps a route pattern without query, ids or tokens", () => {

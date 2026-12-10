@@ -36,8 +36,8 @@ export function scrubMessage(raw: unknown): string {
   m = m
     .replace(/\(([^()]*)\)=\(([^()]*)\)/g, "(…)=(…)")
     .replace(/"[^"]*"|'[^']*'|`[^`]*`|«[^»]*»/g, "…")
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/(?:[^\s/@]*@)?([^/\s?#:@]+)[^\s]*/gi, (_m, host: string) => `<url ${host}>`)
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "<email>")
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/([^/\s?#:@]+@)?([^/\s?#:]+)[^\s]*/gi, (_m, _u, host: string) => `<url ${host}>`)
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<id>")
     .replace(/\b[A-Za-z0-9_-]{24,}\b/g, "<id>")
     .replace(/\d+/g, "#")
