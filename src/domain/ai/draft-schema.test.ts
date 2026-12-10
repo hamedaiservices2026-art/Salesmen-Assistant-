@@ -57,4 +57,13 @@ describe("parseStoredDraft", () => {
     d.fields["line:bev"] = { value: 1, confidence: 1, low: false, seenAs: "x".repeat(81) };
     expect(parseStoredDraft(d)).toBeNull();
   });
+
+  it("keeps a voice draft's unclear keys and refuses a bad list (plan 4 E2)", () => {
+    const d: CloseDraft = { ...good(), source: "voice", unclear: ["cashSales", "line:can250"] };
+    expect(parseStoredDraft(d)).toEqual(d);
+    expect(parseStoredDraft({ ...d, unclear: ["cash"] })).toBeNull();
+    expect(parseStoredDraft({ ...d, unclear: ["__proto__"] })).toBeNull();
+    expect(parseStoredDraft({ ...d, unclear: Array.from({ length: 21 }, (_, i) => `line:l${i}`) })).toBeNull();
+    expect(parseStoredDraft({ ...d, unclear: "cashSales" })).toBeNull();
+  });
 });

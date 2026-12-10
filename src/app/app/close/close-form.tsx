@@ -463,6 +463,12 @@ export function CloseForm({
             ))}
           </ul>
         )}
+        {review?.draft.unclear && review.draft.unclear.length > 0 && (
+          <p role="status" className="m-0 flex items-start gap-2 rounded-xl bg-alert-tint px-3.5 py-2.5 text-[13.5px] font-semibold text-alert">
+            <TriangleAlert aria-hidden="true" size={18} strokeWidth={2.2} className="mt-px shrink-0" />
+            <span>{t("voiceUnclear", { fields: review.draft.unclear.map((k) => (k.startsWith("line:") ? labelOfCode(k.slice(5)) : t(k))).join(t("listJoin")) })}</span>
+          </p>
+        )}
         {review?.draft.collectionCheck && review.draft.collectionCheck.stated !== review.draft.collectionCheck.parts && (
           <p role="status" className="m-0 flex items-start gap-2 rounded-xl bg-alert-tint px-3.5 py-2.5 text-[13.5px] font-semibold text-alert">
             <TriangleAlert aria-hidden="true" size={18} strokeWidth={2.2} className="mt-px shrink-0" />

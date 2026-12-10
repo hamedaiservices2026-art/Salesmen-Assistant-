@@ -181,6 +181,16 @@ The value is a list of names separated by commas, for example `AI_VISION_ORDER=o
 
 The warning names the job and its first provider and says what to do: raise the daily limit, move to a paid key, or switch the order. The busy share is counted per job, not per provider, because a usage row records the provider that answered, not every provider tried. Both checks read deployment-wide figures but show only a percentage, never another company's numbers. Thresholds are constants in `src/server/admin/ai-watch.ts` (`DAY_WARN_PCT`, `BUSY_WARN_PCT`, `BUSY_MIN_REQUESTS`). Tests: `src/server/admin/ai-watch.test.ts`, `src/server/ai/config.test.ts`.
 
+## Reading a spoken summary without a model (plan 4 E2)
+
+The voice note is first read by code (`src/domain/ai/spoken-close.ts`: sizes and category totals, then the company's labels); the model is asked only about what is left. What changed in plan 4:
+
+- **Numbers said back to back.** `ميتين وخمسين ستين` (a size, then its quantity, no `و`) is two numbers, 250 and 60. This is allowed only in that shape: the first is 101 to 999 and not a round hundred, the second is smaller, and the second cannot be the rest of the first with the `و` dropped. Anything else said back to back stays unreadable: `مية عشرين` (maybe 120), `عشرين تلاتين` (a range), `two fifty` (250), `مية وخمسة عشرين` (maybe 125).
+- **Per-size sentences.** `كينزا مية وخمسة وتمانين مل عشرة كراتين`, `ميتين وخمسين مل ستين كرتون وتلتمية وعشرين مل أربعين كرتون` and `مقاس ٢٥٠ عشرين و٣٢٠ تلاتين` give each size its quantity. A size followed by `مل` starts a new number even after a `و`, but only when the words before `مل` read as one of the company's sizes.
+- **Unclear, never guessed.** A fraction (`نص`, `ربع`, `تلت مية`), a half on a cases line (`عشرة ونص`), an ambiguous half on money (`ألف ونص`), a range, or two different numbers for one field give no value. The draft lists those fields (`unclear`), the close screen says so in the rep's language, and the model is not allowed to fill them: the rep types them.
+
+Examples (64 sentences, Gulf and Egyptian spellings, digits and English): `src/domain/ai/voice-dialect.test.ts`.
+
 ## Hosts to allow for outbound requests
 
 `generativelanguage.googleapis.com`, `api.groq.com`, `openrouter.ai`, and the project's `<ref>.supabase.co`.

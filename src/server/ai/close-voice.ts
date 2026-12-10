@@ -1,9 +1,8 @@
 import type { ISODate } from "@/domain/calendar";
 import { AUDIO_MAX_BYTES } from "@/domain/ai/audio";
-import { AI_REQUESTED_WITH, type CloseDraft, type DraftKey } from "@/domain/ai/draft";
+import { AI_REQUESTED_WITH, draftKeys, UNCLEAR_MAX, type CloseDraft, type DraftKey } from "@/domain/ai/draft";
 import { toDraft } from "@/domain/ai/extraction";
-import { parseSpokenClose } from "@/domain/ai/transcript";
-import { parseSizedSpeech } from "@/domain/ai/sized-speech";
+import { readSpokenClose } from "@/domain/ai/spoken-close";
 import { assertOwnContext, assertRole } from "@/server/auth/roles";
 import type { Ctx } from "@/server/ctx";
 import { checkPostHeaders, readCappedBody } from "@/server/http/guarded-post";
@@ -65,12 +64,12 @@ const fail = (reason: CloseVoiceFail["reason"], transcript?: string): CloseVoice
   transcript === undefined ? { ok: false, reason } : { ok: false, reason, transcript };
 
 /** The fields and problems the model adds to `base`: keys it did not fill, always low. */
-function addModelFields(base: CloseDraft, model: CloseDraft): { draft: CloseDraft; added: number } {
+function addModelFields(base: CloseDraft, model: CloseDraft, unclear: ReadonlySet<string> = new Set()): { draft: CloseDraft; added: number } {
   const fields: CloseDraft["fields"] = { ...base.fields };
   let added = 0;
   for (const [key, f] of Object.entries(model.fields) as [DraftKey, NonNullable<CloseDraft["fields"][DraftKey]>][]) {
-    // A key the parser filled, or rejected (a problem on it), is not the model's to fill.
-    if (Object.hasOwn(fields, key) || base.problems.some((p) => p.key === key)) continue;
+    // A key the parser filled, rejected (a problem on it) or heard unclearly is not the model's to fill.
+    if (Object.hasOwn(fields, key) || base.problems.some((p) => p.key === key) || unclear.has(key)) continue;
     fields[key] = { ...f, confidence: Math.min(f.confidence, MODEL_FIELD_MAX_CONFIDENCE), low: true };
     added += 1;
   }
@@ -115,13 +114,15 @@ export async function draftFromVoice(ctx: Ctx, input: { date: ISODate; bytes: Ui
   // Sizes and category totals first ("مقاس 320 40 و185 20", "الأغذية 15"): a size is never a
   // quantity; a category total is checked against its sizes, never put in one of them. The rest of
   // what was said goes to the label parser.
-  const sized = parseSizedSpeech(transcript, sizedLines);
   // A cut recording: the last field mentioned may be unfinished, so it is never read as complete (R79).
-  const spoken = parseSpokenClose(sized.rest, vocab, { cut: input.cut !== undefined });
-  const sizedKeys = new Set<string>(sized.fields.map((f) => f.key));
+  const spoken = readSpokenClose(transcript, sizedLines, vocab, { cut: input.cut !== undefined });
   const empty: CloseDraft = { source: "voice", date: input.date, fields: {}, problems: [], reportDate: null, dateMismatch: false };
-  let draft = toDraft({ reportDate: null, fields: [...sized.fields, ...spoken.fields.filter((f) => !sizedKeys.has(f.key))] }, { source: "voice", date: input.date, lines }) ?? empty;
-  if (sized.checks.length > 0) draft = { ...draft, groupChecks: sized.checks };
+  let draft = toDraft({ reportDate: null, fields: spoken.fields }, { source: "voice", date: input.date, lines }) ?? empty;
+  if (spoken.checks.length > 0) draft = { ...draft, groupChecks: spoken.checks };
+  // Keys heard with a fraction, a range or two numbers: the rep enters them; the model does not guess them.
+  const known = new Set<string>(draftKeys(lines).map((k) => k.key));
+  const unclear = spoken.unclear.filter((k) => known.has(k)).slice(0, UNCLEAR_MAX);
+  if (unclear.length > 0) draft = { ...draft, unclear };
   let usedModel = false;
 
   const noField = Object.keys(draft.fields).length === 0;
@@ -142,7 +143,7 @@ export async function draftFromVoice(ctx: Ctx, input: { date: ISODate; bytes: Ui
         { now, config, providers: opts.providers, deps: opts.deps, deadlineAt: modelDeadline },
       );
       if (r.ok) {
-        const merged = addModelFields(draft, r.value);
+        const merged = addModelFields(draft, r.value, new Set(unclear));
         draft = merged.draft;
         usedModel = merged.added > 0;
       }

@@ -1,7 +1,7 @@
 // A close draft read back from the browser's storage (or from a reply) is untrusted: it is checked
 // again here, field by field, before anything uses it. Pure.
 import { z } from "zod";
-import { LOW_CONFIDENCE, MONEY_KEYS, STOCK_KEYS, type CloseDraft } from "./draft";
+import { LOW_CONFIDENCE, MONEY_KEYS, STOCK_KEYS, UNCLEAR_MAX, type CloseDraft } from "./draft";
 import type { StoredSession } from "./draft-session";
 
 function isRealDate(s: string): boolean {
@@ -80,6 +80,7 @@ const DraftSchema = z
       .array(z.object({ group: z.string().max(32), stated: z.number().int().min(0).max(100_000_000), parts: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict())
       .max(10)
       .optional(),
+    unclear: z.array(z.string().refine(isDraftKey)).max(UNCLEAR_MAX).optional(),
   })
   .strict();
 

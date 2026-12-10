@@ -389,7 +389,9 @@
     "collectedCash": "Collected: cash",
     "collectedPos": "Collected: POS (card)",
     "collectedTransfer": "Collected: bank transfer",
-    "collectionCheck": "The collection report's Total is {stated} but cash, POS and transfer read add up to {parts}. Check the figures."
+    "collectionCheck": "The collection report's Total is {stated} but cash, POS and transfer read add up to {parts}. Check the figures.",
+    "voiceUnclear": "We could not be sure what you said for: {fields} (a fraction, a half, two numbers or a range). Nothing was guessed: enter them yourself.",
+    "listJoin": ", "
   },
   "commission": {
     "title": "Commission",

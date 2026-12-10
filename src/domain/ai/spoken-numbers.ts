@@ -33,6 +33,9 @@ export const FILLER_WORDS: ReadonlySet<string> = new Set([
   "of",
 ]);
 
+/** Words for millilitres after a package size (normalised): `مل`, `ملي`, `ml`. */
+export const ML_WORDS: ReadonlySet<string> = new Set(["مل", "ملي", "ملل", "ml", "مللي"].map((w) => normaliseArabic(w)));
+
 const INVISIBLE_OR_JOINER = /\p{C}/u;
 const ZW_JOINERS = /[\u200C\u200D]/g;
 const WHITESPACE = /[\s\u0085]+/gu;
@@ -332,7 +335,7 @@ function readDigitToken(t: string): { value: number; fraction: "none" | "half"; 
 
 /** A token that may stand in front of a bare `عشر`/`عشرة` without making it unreadable: a joiner, a unit or filler word, a number. */
 function isGlue(t: string): boolean {
-  return t === WAW || t === AND || FILLER_WORDS.has(t) || lookup(t) !== null;
+  return t === WAW || t === AND || FILLER_WORDS.has(t) || ML_WORDS.has(t) || lookup(t) !== null;
 }
 
 /** The word a token names, with a leading `و` taken as a joiner when the whole token is not a word. */
@@ -614,6 +617,33 @@ function parseNumber(run: Atom[], i: number): Parsed | null {
 }
 
 /**
+ * Two number-word groups said back to back without `و` (`ميتين وخمسين ستين`: a package size, then
+ * its quantity). The second starts a new number only in that shape: the first is 101 to 999 and
+ * not a round hundred, the second is smaller than the first, and it cannot be the rest of the first
+ * with the `و` dropped (`مية وخمسة عشرين` may be 125). Never after a half or across languages.
+ * Everything else said back to back stays one unreadable run (never a guess): a range
+ * (`عشرين تلاتين`, `مية ميتين`), `two fifty` (250), `ألفين خمسمية`, `مية عشرين`.
+ */
+function backToBack(run: Atom[], p: Parsed, lang: Atom["lang"]): boolean {
+  if (p.half || p.pureDigits || (lang !== "ar" && lang !== "en")) return false;
+  if (p.value < 100 || p.value > 999 || p.value % 100 === 0) return false;
+  const nx = run[p.next];
+  if (nx === undefined || nx.joined || nx.lang !== lang) return false;
+  const q = parseNumber(run, p.next);
+  if (q === null || q.value >= p.value) return false;
+  return !couldContinue(p.value, q.value, lang);
+}
+
+/** True when `b` could be the lower part of `a` said without its `و` (see `backToBack`). */
+export function couldContinue(a: number, b: number, lang: "ar" | "en"): boolean {
+  if (a < 10) return true;
+  let r = 1;
+  while (r <= a && a % (r * 10) === 0) r *= 10;
+  if (b < r) return true;
+  return lang === "ar" && a % 10 !== 0 && a % 100 < 10 && b % 10 === 0 && b < 100;
+}
+
+/**
  * A run becomes numbers left to right. After a complete digit number, or before a digit token, the
  * next number starts (`300 و 500` is two numbers). Anything else left over makes the rest of the run
  * one bad run. The whole run is bad when it starts with a joined atom (`ومية`), when it starts with a
@@ -630,7 +660,7 @@ function parseRun(run: Atom[], afterBoundary: boolean, bad: boolean, numbers: Nu
   let i = 0;
   while (i < run.length) {
     const p = parseNumber(run, i);
-    const ok = p !== null && (p.next === run.length || p.pureDigits || run[p.next]!.kind === "digits");
+    const ok = p !== null && (p.next === run.length || p.pureDigits || run[p.next]!.kind === "digits" || backToBack(run, p, first.lang));
     if (!ok) {
       bads.push({ start: run[i]!.start, end: run[run.length - 1]!.end });
       return;

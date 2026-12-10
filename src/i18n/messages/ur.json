@@ -389,7 +389,9 @@
     "collectedCash": "وصولی: نقد",
     "collectedPos": "وصولی: POS (کارڈ)",
     "collectedTransfer": "وصولی: بینک ٹرانسفر",
-    "collectionCheck": "وصولی رپورٹ کا Total {stated} ہے مگر پڑھے گئے نقد، POS اور ٹرانسفر کا مجموعہ {parts} ہے۔ اعداد چیک کریں۔"
+    "collectionCheck": "وصولی رپورٹ کا Total {stated} ہے مگر پڑھے گئے نقد، POS اور ٹرانسفر کا مجموعہ {parts} ہے۔ اعداد چیک کریں۔",
+    "voiceUnclear": "ہمیں یقین نہیں کہ آپ نے ان کے لیے کیا کہا: {fields} (کسر، آدھا، دو نمبر یا اندازہ)۔ کچھ اندازے سے نہیں بھرا گیا: انہیں خود لکھیں۔",
+    "listJoin": "، "
   },
   "commission": {
     "title": "کمیشن",

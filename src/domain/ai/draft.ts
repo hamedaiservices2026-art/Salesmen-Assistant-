@@ -33,11 +33,15 @@ export type CloseDraft = {
   report?: DraftReport;
   /** A voice note's category total that differs from the sum of its sizes (the sizes are kept; the rep checks). */
   groupChecks?: GroupCheck[];
+  /** A voice note's keys said with something that is not a clean number (a fraction, a range, two numbers): never guessed, the rep enters them. */
+  unclear?: DraftKey[];
   /** A collection report's printed Total (halalas) against the sum of the types read; a cross-check only, never stored. */
   collectionCheck?: { stated: number; parts: number };
 };
 
 export const LOW_CONFIDENCE = 0.8;
+/** At most this many unclear keys are kept on a draft. */
+export const UNCLEAR_MAX = 20;
 
 export function lineKey(code: string): DraftKey {
   return `line:${code}`;
