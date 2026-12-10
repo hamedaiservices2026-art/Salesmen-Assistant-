@@ -209,3 +209,39 @@ describe("Excel targets upload with a category row", () => {
     expect(res.errors).toEqual([{ row: 2, column: "line", code: "unknown_line" }]);
   });
 });
+
+describe("admin overview (plan 4 D2)", () => {
+  it("category rows: summed over reps with a target, each paced as on his home screen", async () => {
+    await addBeverageCategory();
+    await setCat(1000);
+    const ov = await getOverview(admin(), AT);
+    const row = ov.categories.find((c) => c.groupCode === "beverage")!;
+    const views = await Promise.all(ov.reps.map((r) => getMonthView(ctxOf(r.repId, "rep"), AT)));
+    const groups = views.flatMap((v) => v.groups.filter((g) => g.groupCode === "beverage" && g.target > 0));
+    expect(row.reps).toBe(groups.length);
+    expect(row.target).toBe(groups.reduce((a, g) => a + g.target, 0));
+    expect(row.achieved).toBe(groups.reduce((a, g) => a + g.achieved, 0));
+    expect(row.expected).toBe(groups.reduce((a, g) => a + g.pace.expected, 0));
+    expect(row.unit).toBe("cases");
+    // Ahmed's own category target (1000) is in the sum, not his sizes' 4000.
+    expect(groups.find((g) => g.targetSet)?.target).toBe(1000);
+  });
+
+  it("a close made today counts today as a day gone in the category's expected figure", async () => {
+    await addBeverageCategory();
+    const before = (await getOverview(admin(), AT)).categories.find((c) => c.groupCode === "beverage")!;
+    await db.insert(s.dailyCloses).values({ id: "today-close", companyId: seed.companyId, userId: seed.repId, date: AT.today, status: "confirmed" });
+    const after = (await getOverview(admin(), AT)).categories.find((c) => c.groupCode === "beverage")!;
+    expect(after.expected).toBeGreaterThan(before.expected);
+  });
+
+  it("counts the open unmatched report names of the company only", async () => {
+    await db.insert(s.aiUnmatchedItems).values([
+      { id: "u1", companyId: seed.companyId, nameKey: "a", name: "A" },
+      { id: "u2", companyId: seed.companyId, nameKey: "b", name: "B" },
+      { id: "u3", companyId: seed.companyId, nameKey: "c", name: "C", status: "ignored" },
+      { id: "u4", companyId: "other-co", nameKey: "a", name: "A" },
+    ]);
+    expect((await getOverview(admin(), AT)).unmatchedOpen).toBe(2);
+  });
+});

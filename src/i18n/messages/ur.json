@@ -640,7 +640,21 @@
         "errors": "{count, plural, =1 {1 غلطی} other {# غلطیاں}}",
         "notApplied": "لاگو نہیں ہوئی"
       },
-      "moneyMissing": "{count, plural, one {# دن بغیر رقم} other {# دن بغیر رقم}}"
+      "moneyMissing": "{count, plural, one {# دن بغیر رقم} other {# دن بغیر رقم}}",
+      "categories": {
+        "title": "اس مہینے کے زمرے",
+        "aside": "مہینے کی سیلز ہدف اور رفتار کے مقابلے میں، جن نمائندوں کا اس زمرے میں ہدف ہے",
+        "empty": "اس مہینے کسی زمرے کا ہدف نہیں ہے۔",
+        "figures": "{target} میں سے {achieved} {unit} · {pct}%",
+        "expected": "اب تک متوقع {expected} {unit}",
+        "reps": "{count, plural, one {# نمائندہ} other {# نمائندے}}"
+      },
+      "unmatched": {
+        "title": "رپورٹ کی اشیاء جو ملانے کی منتظر ہیں",
+        "count": "{count, plural, =0 {کچھ منتظر نہیں} one {# نام منتظر} other {# نام منتظر}}",
+        "hint": "رپورٹ کی تصویروں سے پڑھے گئے نام جو کسی لائن سے نہیں ملتے۔ ہر ایک کو ایک بار ملا دیں، پھر وہ خود گنا جائے گا۔",
+        "link": "ملانے کی اسکرین کھولیں"
+      }
     },
     "companies": {
       "title": "کمپنیاں",

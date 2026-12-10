@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Plus, Upload } from "lucide-react";
+import { groupName } from "@/domain/lines";
 import { formatAmount } from "@/domain/money";
 import type { Locale } from "@/i18n/config";
 import { getAskSummary } from "@/server/admin/ask-summary";
@@ -62,6 +63,31 @@ export default async function AdminOverviewPage() {
         }
       />
       <TeamIndicators overview={overview} currency={prefs.currency} />
+      {overview.categories.length > 0 && (
+        <Card title={t("categories.title")} aside={t("categories.aside")} className="overflow-hidden">
+          <ul className="m-0 grid list-none grid-cols-1 gap-3 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-3">
+            {overview.categories.map((c) => {
+              const unit = unitLabel(tAll, c.unit, prefs.currency);
+              const tone = c.status === "ahead" ? "text-brand" : c.status === "behind" ? "text-alert" : "text-ink";
+              const status = t(c.status === "ahead" ? "status.ahead" : c.status === "behind" ? "status.behind" : c.status === "slightly_behind" ? "status.slightly" : "status.none");
+              return (
+                <li key={c.groupCode} className="flex flex-col gap-1 rounded-xl border border-line px-4 py-3" data-category={c.groupCode}>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="text-[15px] font-bold text-ink">{groupName(c.groupCode, locale)}</span>
+                    <span className={`text-[13px] font-semibold ${tone}`}>{status}</span>
+                  </span>
+                  <span className="text-[14px] tabular-nums text-ink">
+                    {t("categories.figures", { achieved: formatAmount(c.achieved, c.unit), target: formatAmount(c.target, c.unit), unit, pct: c.pct ?? 0 })}
+                  </span>
+                  <span className="text-[13px] tabular-nums text-ink-2">
+                    {t("categories.expected", { expected: formatAmount(c.expected, c.unit), unit })} · {t("categories.reps", { count: c.reps })}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
       <div className="flex flex-wrap items-start gap-5">
         <RepsTable overview={overview} today={today} locale={locale} currency={prefs.currency} />
         <div className="flex min-w-0 flex-[0_1_300px] flex-col gap-5">
@@ -114,6 +140,17 @@ export default async function AdminOverviewPage() {
             <p className="m-0 px-5 text-[12.5px] text-muted">{t("incentives.note")}</p>
           </Card>
           <AskCard summary={ask} lead={locale === "ur" ? "leading-[2.2]" : ""} />
+          <Card title={t("unmatched.title")} className="flex flex-col gap-1.5 pb-4">
+            <div className="flex flex-col gap-1.5 px-5">
+              <span className={`text-[15px] font-bold tabular-nums ${overview.unmatchedOpen > 0 ? "text-alert" : "text-ink"}`} data-unmatched={overview.unmatchedOpen}>
+                {t("unmatched.count", { count: overview.unmatchedOpen })}
+              </span>
+              <span className="text-[13.5px] text-ink-2">{t("unmatched.hint")}</span>
+              <Link href="/admin/ai/mapping" className="inline-flex min-h-11 items-center text-[14px] font-semibold text-brand underline-offset-2 hover:underline">
+                {t("unmatched.link")}
+              </Link>
+            </div>
+          </Card>
           <Card title={t("upload.title")} className="flex flex-col gap-1.5 pb-4">
             {up ? (
               <div className="flex flex-col gap-1.5 px-5">

@@ -640,7 +640,21 @@
         "errors": "{count, plural, =1 {1 error} other {# errors}}",
         "notApplied": "not applied"
       },
-      "moneyMissing": "{count, plural, one {# day without money} other {# days without money}}"
+      "moneyMissing": "{count, plural, one {# day without money} other {# days without money}}",
+      "categories": {
+        "title": "Categories this month",
+        "aside": "The month's sales against target and pace, over the reps with a target on it",
+        "empty": "No category has a target this month.",
+        "figures": "{achieved} of {target} {unit} · {pct}%",
+        "expected": "expected so far {expected} {unit}",
+        "reps": "{count, plural, one {# rep} other {# reps}}"
+      },
+      "unmatched": {
+        "title": "Report items waiting for a mapping",
+        "count": "{count, plural, =0 {Nothing waiting} one {# name waiting} other {# names waiting}}",
+        "hint": "Names read from report photos that match no line. Map each one once and it is counted from then on.",
+        "link": "Open the mapping screen"
+      }
     },
     "companies": {
       "title": "Companies",

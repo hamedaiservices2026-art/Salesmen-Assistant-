@@ -9,7 +9,10 @@ import {
   closestToWin,
   onPaceCounts,
   sortByDistance,
+  teamCategories,
   teamLine,
+  type RepCategory,
+  type TeamCategory,
   type RepLine,
   type RepStanding,
   type TeamLine,
@@ -52,6 +55,13 @@ export type Overview = {
   onPace: { ahead: number; slightly: number; behind: number; total: number };
   closedToday: number;
   incentives: OverviewIncentive[];
+  /**
+   * Per category (plan 4 D2): this month's sales against target and pace, summed over the reps who
+   * hold a target on it, each paced as on his home screen (a close made today counts today as gone).
+   */
+  categories: (TeamCategory & { unit: Unit })[];
+  /** Report item names read from photos that wait for a mapping (`ai_unmatched_items`, open). */
+  unmatchedOpen: number;
   lastUpload: { filename: string; createdAt: Date; rows: number; errorCount: number; applied: boolean } | null;
 };
 
@@ -162,6 +172,8 @@ export async function getOverview(ctx: Ctx, opts: { year: number; month: number;
   const standings: RepStanding[] = [];
   const inputs = new Map<string, SchemeInput>();
   const focusUnit = new Map<string, Unit>();
+  const repCategories: { groups: RepCategory[] }[] = [];
+  const categoryUnit = new Map<string, Unit>();
   for (let i = 0; i < repRows.length; i += REP_CHUNK) {
     const chunk = repRows.slice(i, i + REP_CHUNK);
     const done = await Promise.all(
@@ -184,6 +196,8 @@ export async function getOverview(ctx: Ctx, opts: { year: number; month: number;
         moneyMissing: moneyMissing.get(d.r.id) ?? 0,
       });
       inputs.set(d.r.id, inputOf(d.view));
+      repCategories.push({ groups: d.view.groups.map((g) => ({ groupCode: g.groupCode, target: g.target, achieved: g.achieved, expected: g.pace.expected })) });
+      for (const g of d.view.groups) if (!categoryUnit.has(g.groupCode)) categoryUnit.set(g.groupCode, g.unit);
       for (const f of d.view.focus) focusUnit.set(f.id, f.unit);
     }
   }
@@ -217,7 +231,18 @@ export async function getOverview(ctx: Ctx, opts: { year: number; month: number;
     return { componentId: i.componentId, label: i.label, amount: i.amount, endsOn: i.endsOn, seen: i.seen, notified: i.notified, closest };
   });
 
-  const [upload] = await listUploads(ctx, { limit: 1 });
+  const [[upload], [unmatched]] = await Promise.all([
+    listUploads(ctx, { limit: 1 }),
+    ctx.db
+      .select({ n: sql<string>`count(*)`.mapWith(Number) })
+      .from(s.aiUnmatchedItems)
+      .where(and(eq(s.aiUnmatchedItems.companyId, ctx.companyId), eq(s.aiUnmatchedItems.status, "open"))),
+  ]);
+  // Every rep reads the same company lines, so a category has one unit.
+  const categories = teamCategories(repCategories, prefs.behindPct).flatMap((c) => {
+    const unit = categoryUnit.get(c.groupCode);
+    return unit === undefined ? [] : [{ ...c, unit }];
+  });
 
   return {
     counts,
@@ -229,6 +254,8 @@ export async function getOverview(ctx: Ctx, opts: { year: number; month: number;
     onPace: onPaceCounts(reps),
     closedToday: reps.filter((r) => r.closedToday).length,
     incentives,
+    categories,
+    unmatchedOpen: unmatched?.n ?? 0,
     lastUpload: upload
       ? { filename: upload.filename, createdAt: upload.createdAt, rows: upload.rows, errorCount: upload.errorCount, applied: upload.applied }
       : null,
